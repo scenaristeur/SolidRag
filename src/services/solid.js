@@ -57,6 +57,25 @@ function isMockLoggedIn() {
 }
 
 /**
+ * Retourne l'état courant de la session Solid.
+ *
+ * ⚠️ La propriété `session.info` d'Inrupt est EN LECTURE SEULE : on ne peut
+ * pas l'affecter (`session.info = {...}` ne fait rien). En mode mock on
+ * s'appuie donc sur `mockState`, notre source de vérité simulée.
+ *
+ * @returns {{ isLoggedIn: boolean, webId: string|undefined }}
+ */
+export function getSessionInfo() {
+  if (IS_MOCK) {
+    return {
+      isLoggedIn: mockState.loggedIn,
+      webId: mockState.loggedIn ? mockState.webId : undefined
+    }
+  }
+  return session.info
+}
+
+/**
  * Résout l'issuer OIDC à partir d'un WebID en lisant son profil RDF.
  * @param {string} webId - URI du WebID.
  * @returns {Promise<string>} URL de l'issuer OIDC.
@@ -96,13 +115,17 @@ export async function discoverOidcIssuer(webId) {
  */
 export async function loginToPod(webId, redirectUrl, clientName = 'Solid-Albert Bridge') {
   // En mode mock : simule une session connectée sans réseau ni redirection.
+  // NB : on ne tente PAS d'affecter session.info (lecture seule), on met à jour
+  // uniquement notre mockState, source de vérité lue via getSessionInfo().
+  // Le webId passé (VITE_SOLID_WEB_ID du .env réel) est IGNORÉ : on utilise
+  // toujours MOCK_WEB_ID pour rester cohérent avec les données simulées et
+  // les tests E2E.
   if (IS_MOCK) {
     mockState.loggedIn = true
-    mockState.webId = webId || MOCK_WEB_ID
-    session.info = { isLoggedIn: true, webId: mockState.webId }
-    return session.info
+    mockState.webId = MOCK_WEB_ID
+    return getSessionInfo()
   }
-  if (!session.info.isLoggedIn) {
+  if (!getSessionInfo().isLoggedIn) {
     const oidcIssuer = await discoverOidcIssuer(webId)
     await session.login({
       oidcIssuer,
@@ -110,7 +133,7 @@ export async function loginToPod(webId, redirectUrl, clientName = 'Solid-Albert 
       clientName
     })
   }
-  return session.info
+  return getSessionInfo()
 }
 
 /**
@@ -119,12 +142,7 @@ export async function loginToPod(webId, redirectUrl, clientName = 'Solid-Albert 
  */
 export async function handleRedirect(url = window.location.href) {
   if (IS_MOCK) {
-    if (mockState.loggedIn) {
-      session.info = { isLoggedIn: true, webId: mockState.webId }
-      return session.info
-    }
-    session.info = { isLoggedIn: false, webId: undefined }
-    return session.info
+    return getSessionInfo()
   }
   await session.handleIncomingRedirect(url)
   return session.info
@@ -136,10 +154,7 @@ export async function handleRedirect(url = window.location.href) {
  */
 export async function restorePreviousSession() {
   if (IS_MOCK) {
-    if (mockState.loggedIn) {
-      session.info = { isLoggedIn: true, webId: mockState.webId }
-    }
-    return session.info
+    return getSessionInfo()
   }
   await session.handleIncomingRedirect({ restorePreviousSession: true })
   return session.info
@@ -151,8 +166,7 @@ export async function restorePreviousSession() {
 export async function logoutFromPod() {
   if (IS_MOCK) {
     mockState.loggedIn = false
-    session.info = { isLoggedIn: false, webId: undefined }
-    return
+    return getSessionInfo()
   }
   await session.logout()
 }
@@ -275,6 +289,7 @@ export default {
   handleRedirect,
   restorePreviousSession,
   logoutFromPod,
+  getSessionInfo,
   getPodRoot,
   listContainer,
   readFileInPod,

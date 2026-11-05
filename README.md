@@ -61,6 +61,44 @@ Seules les origines listées dans `ALLOWED_ORIGINS` sont autorisées en CORS.
 > variables et traverse correctement le proxy sortant. Si vous utilisez
 > l'application hors de ce contexte, le comportement reste identique.
 
+## Authentification Solid (OIDC)
+
+L'authentification au Pod Solid repose sur **Solid OIDC** via la bibliothèque
+`@inrupt/solid-client-authn-browser`.
+
+- **WebID** : l'identité de l'utilisateur. Elle est configurée dans `.env`
+  via la variable `VITE_SOLID_WEB_ID` :
+  ```
+  VITE_SOLID_WEB_ID="https://connect.solidcommunity.net/profile/card#me"
+  ```
+- **Flux** : à la connexion, l'application découvre l'issuer OIDC déclaré
+  dans le WebID (`oidcIssuer`), redirige le navigateur vers le fournisseur
+  d'identité, puis revient sur la route `/redirect` (`RedirectView.vue`)
+  qui finalise la session via `handleIncomingRedirect`.
+
+### Mode mock (tests et développement sans Pod)
+
+Pour tester l'application **sans vrai Pod ni redirection OIDC externe**, on
+utilise un mode simulé déterministe activé par la variable
+`VITE_SOLID_MOCK=1` :
+
+```bash
+VITE_SOLID_MOCK=1 npm run dev
+```
+
+Dans ce mode, le service Solid (`src/services/solid.js`) fournit un Pod
+factice (`https://alice.example.com/`) avec des conteneurs et fichiers
+simulés, et la connexion se fait instantanément sans interaction externe.
+**Important** : la valeur de `VITE_SOLID_WEB_ID` est ignorée en mode mock ;
+le WebID simulé `https://alice.example.com/profile/card#me` est toujours
+utilisé pour rester cohérent avec les données factices.
+
+**Note d'implémentation** : la propriété `session.info` de la classe
+`Session` d'Inrupt est en **lecture seule**. On ne peut donc pas l'affecter
+(`session.info = {...}` étant sans effet). En mode mock, le service expose
+l'état via `getSessionInfo()`, qui s'appuie sur un état interne simulé
+(`mockState`) plutôt que sur `session.info`.
+
 ## Installation
 
 1. Clonez le dépôt :
@@ -129,9 +167,9 @@ npm run test:e2e:ui
 npm run test:e2e:headed
 ```
 
-> Les tests s'appuient sur les serveurs `npm run dev` (port 3000) et `npm run dev:proxy` (port 8787).
-> Si vous les avez déjà lancés dans des terminaux séparés, Playwright les réutilisera
-> automatiquement (`reuseExistingServer`) ; sinon il les démarre lui-même via `playwright.config.js`.
+> Les tests s'appuient sur les serveurs `npm run dev` (instance Vite dédiée,
+> port 3105, lancée en mode mock Solid) et `npm run dev:proxy` (port 8787).
+> La configuration `playwright.config.js` démarre ces serveurs automatiquement.
 
 Le rapport HTML des résultats est généré dans `playwright-report/` et consultable
 avec `npx playwright show-report`.

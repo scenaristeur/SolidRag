@@ -1,3 +1,10 @@
 .env
 .vite
 node_modules
+dist
+.DS_Store
+
+# Artefacts Playwright
+test-results/
+playwright-report/
+playwright/.cache/

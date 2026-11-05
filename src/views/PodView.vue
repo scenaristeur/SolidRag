@@ -89,10 +89,10 @@
 <script>
 import { mapGetters, mapActions } from 'vuex'
 import {
-  session,
   loginToPod,
   logoutFromPod,
   restorePreviousSession,
+  getSessionInfo,
   getPodRoot,
   listContainer,
   readFileInPod,
@@ -125,8 +125,9 @@ export default {
     await restorePreviousSession().catch((e) => {
       console.warn('Restauration de session impossible :', e)
     })
-    if (session.info.isLoggedIn && session.info.webId) {
-      await this.login({ webId: session.info.webId })
+    const info = getSessionInfo()
+    if (info.isLoggedIn && info.webId) {
+      await this.login({ webId: info.webId })
       this.loadContainers()
     }
   },
@@ -151,9 +152,11 @@ export default {
         const redirectUrl = this.getRedirectUrl()
         // Ce login redirige le navigateur vers l'issuer OIDC puis revient sur /redirect
         await loginToPod(webId, redirectUrl, 'Solid-Albert Bridge')
-        // Si on arrive ici sans redirection (issuer de type "no redirect"), on finalise directement
-        if (session.info.isLoggedIn) {
-          await this.login({ webId: session.info.webId })
+        // Si on arrive ici sans redirection (issuer de type "no redirect" ou mode mock),
+        // on finalise directement la session.
+        const info = getSessionInfo()
+        if (info.isLoggedIn) {
+          await this.login({ webId: info.webId })
           this.loadContainers()
         }
       } catch (error) {

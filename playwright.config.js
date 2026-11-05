@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 /**
  * Configuration Playwright pour le projet Solid-Albert Bridge.
  * Deux serveurs web sont démarrés automatiquement :
- *  - l'application Vite (sur le port 3000)
+ *  - l'application Vite (instance dédiée aux tests sur le port 3105, mode mock Solid)
  *  - le proxy Express vers l'API Albert (sur le port 8787)
  */
 export default defineConfig({
