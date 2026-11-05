@@ -38,4 +38,21 @@ test.describe('Chat RAG avec Albert', () => {
     await page.getByPlaceholder('Posez votre question...').fill('Bonjour')
     await expect(envoyer).toBeEnabled()
   })
+
+  test('propose des réglages de pertinence et des filtres', async ({ page }) => {
+    await page.goto('/chat')
+
+    await expect(page.getByLabel('Pertinence')).toHaveValue('extended')
+    await expect(page.getByLabel('Méthode')).toHaveValue('hybrid')
+    await expect(page.getByLabel('Documents')).toHaveValue('10')
+
+    await page.getByRole('button', { name: 'Filtres' }).click()
+    await expect(page.getByLabel('Auteur (WebID)')).toBeVisible()
+    await expect(page.getByLabel('URI du document')).toBeVisible()
+    await expect(page.getByLabel('Date')).toBeVisible()
+
+    await page.getByLabel('Auteur (WebID)').fill('https://pod.example/profile/card#me')
+    await page.getByRole('button', { name: 'Réinitialiser' }).click()
+    await expect(page.getByLabel('Auteur (WebID)')).toHaveValue('')
+  })
 })

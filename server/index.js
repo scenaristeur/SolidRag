@@ -380,6 +380,107 @@ app.post('/v1/documents', async (req, res) => {
   }
 })
 
+/**
+ * Liste les documents actuellement présents dans la collection.
+ * Utilisé par le chat pour ignorer les résultats d'index obsolètes.
+ */
+app.get('/v1/documents', async (req, res) => {
+  const { collectionId, collection_id, limit = 100, offset = 0 } = req.query
+
+  let targetCollection = collectionId ?? collection_id
+  if (!targetCollection) {
+    try {
+      targetCollection = await ensureCollection()
+    } catch (err) {
+      console.error('Erreur de résolution de la collection Albert :', err.message)
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data)
+      }
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+
+  try {
+    const upstream = await axios.get(`${ALBERT_API_URL}documents`, {
+      params: {
+        collection_id: targetCollection,
+        limit: Math.min(Number(limit) || 100, 100),
+        offset: Number(offset) || 0
+      },
+      headers: getAlbertHeaders(),
+      timeout: 30000
+    })
+
+    res.json(upstream.data)
+  } catch (err) {
+    console.error('Erreur proxy liste documents :', err.message)
+    if (err.response) {
+      res.status(err.response.status).json(err.response.data)
+    } else {
+      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+})
+
+/**
+ * Retire de la collection Albert toutes les versions d'un document
+ * portant un nom de fichier donné, sans toucher au Pod.
+ */
+app.post('/v1/documents/unpublish', async (req, res) => {
+  const { fileName, collectionId, collection_id } = req.body || {}
+
+  if (!fileName) {
+    return res.status(400).json({ error: 'Le champ "fileName" est requis.' })
+  }
+
+  let targetCollection = collectionId ?? collection_id
+  if (!targetCollection) {
+    try {
+      targetCollection = await ensureCollection()
+    } catch (err) {
+      console.error('Erreur de résolution de la collection Albert :', err.message)
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data)
+      }
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+
+  try {
+    const documentIds = await findDocumentIdsByName(targetCollection, fileName)
+    const deletedDocumentIds = []
+    const failedDeletions = []
+
+    for (const documentId of documentIds) {
+      try {
+        await axios.delete(`${ALBERT_API_URL}documents/${documentId}`, {
+          headers: getAlbertHeaders(),
+          timeout: 30000
+        })
+        deletedDocumentIds.push(documentId)
+      } catch (deleteError) {
+        console.error(
+          `Erreur suppression document Albert ${documentId} :`,
+          deleteError.message
+        )
+        failedDeletions.push(documentId)
+      }
+    }
+
+    res.json({
+      deleted_document_ids: deletedDocumentIds,
+      failed_deletions: failedDeletions
+    })
+  } catch (err) {
+    console.error('Erreur proxy unpublish :', err.message)
+    if (err.response) {
+      res.status(err.response.status).json(err.response.data)
+    } else {
+      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+})
+
 // Endpoint de contrôle de santé
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })

@@ -3,6 +3,7 @@ import {
   DOCUMENT_CONTEXT,
   buildDocumentMarkdown,
   buildDocumentMetadata,
+  buildNeedCollectionMarkdown,
   parseDocumentMarkdown
 } from './document'
 
@@ -82,5 +83,37 @@ describe('documents Markdown + YAML-LD', () => {
       author: documentParams.author,
       date: documentParams.date
     })
+  })
+
+  it('construit le document des besoins partagés', () => {
+    const markdown = buildNeedCollectionMarkdown({
+      uri: 'https://pod.example/public/needs.json',
+      date: '2026-11-06T02:00:00.000Z',
+      needs: [
+        {
+          text: 'apprendre la recette des canelés',
+          author: 'https://pod.example/profile/card#me',
+          date: '2026-11-06T00:00:00.000Z'
+        },
+        {
+          text: 'trouver un développeur JavaScript',
+          author: 'https://other.example/profile/card#me',
+          date: '2026-11-06T01:00:00.000Z'
+        }
+      ]
+    })
+    const { frontmatter, body } = parseDocumentMarkdown(markdown)
+
+    expect(frontmatter).toMatchObject({
+      type: 'NeedCollection',
+      uri: 'https://pod.example/public/needs.json',
+      name: 'Besoins partagés',
+      count: 2,
+      date: '2026-11-06T02:00:00.000Z'
+    })
+    expect(body).toContain('apprendre la recette des canelés')
+    expect(body).toContain('trouver un développeur JavaScript')
+    expect(body).toContain('Auteur : pod')
+    expect(body).toContain('Profil : https://pod.example/profile/card')
   })
 })

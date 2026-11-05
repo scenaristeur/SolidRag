@@ -5,7 +5,9 @@ import {
   getUrlAll,
   getFile,
   saveFileInContainer,
-  getSourceUrl
+  getSourceUrl,
+  deleteFile,
+  createContainerAt
 } from '@inrupt/solid-client'
 import { Session } from '@inrupt/solid-client-authn-browser'
 
@@ -48,9 +50,20 @@ const MOCK_FILES = {
 // Instance de session unique partagée par l'application
 export const session = new Session()
 
+const MOCK_SESSION_KEY = 'solid-mock-logged-in'
+
+function hasMockSession () {
+  try {
+    return typeof sessionStorage !== 'undefined' &&
+      sessionStorage.getItem(MOCK_SESSION_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** État simulé de connexion (mode mock uniquement). */
 const mockState = {
-  loggedIn: false,
+  loggedIn: hasMockSession(),
   webId: MOCK_WEB_ID
 }
 
@@ -133,6 +146,11 @@ export async function loginToPod (webId, redirectUrl, clientName = 'Solid-Albert
   if (IS_MOCK) {
     mockState.loggedIn = true
     mockState.webId = MOCK_WEB_ID
+    try {
+      sessionStorage.setItem(MOCK_SESSION_KEY, '1')
+    } catch {
+      // sessionStorage indisponible : la session reste en mémoire.
+    }
     return getSessionInfo()
   }
   if (!getSessionInfo().isLoggedIn) {
@@ -176,6 +194,11 @@ export async function restorePreviousSession () {
 export async function logoutFromPod () {
   if (IS_MOCK) {
     mockState.loggedIn = false
+    try {
+      sessionStorage.removeItem(MOCK_SESSION_KEY)
+    } catch {
+      // sessionStorage indisponible : rien à nettoyer.
+    }
     return getSessionInfo()
   }
   await session.logout()
@@ -255,6 +278,11 @@ export async function readFileInPod (fileUrl) {
     if (!mockState.loggedIn) {
       throw new Error('Non connecté')
     }
+    const containerUrl = fileUrl.slice(0, fileUrl.lastIndexOf('/') + 1)
+    const stored = (MOCK_FILES[containerUrl] || []).find((file) => file.url === fileUrl)
+    if (stored && typeof stored.content === 'string') {
+      return stored.content
+    }
     if (fileUrl.includes('hello.txt')) return 'Bonjour depuis le Pod (contenu simulé).'
     if (fileUrl.includes('todo.md')) return '- [ ] Tâche simulée depuis le Pod.'
     return 'Contenu générique simulé.'
@@ -279,7 +307,12 @@ export async function writeFileToPod (containerUrl, filename, content, contentTy
     const url = `${containerUrl}${encodeURIComponent(filename)}`
     // Ajoute le fichier aux données simulées pour un listing cohérent
     if (!MOCK_FILES[containerUrl]) MOCK_FILES[containerUrl] = []
-    MOCK_FILES[containerUrl].push({ url, name: filename, isContainer: false })
+    MOCK_FILES[containerUrl].push({
+      url,
+      name: filename,
+      isContainer: false,
+      content
+    })
     return url
   }
   const file = new File([content], filename, { type: contentType })
@@ -311,8 +344,14 @@ export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plai
     const existing = MOCK_FILES[containerUrl].find((file) => file.url === fileUrl)
     if (existing) {
       existing.name = name
+      existing.content = content
     } else {
-      MOCK_FILES[containerUrl].push({ url: fileUrl, name, isContainer: false })
+      MOCK_FILES[containerUrl].push({
+        url: fileUrl,
+        name,
+        isContainer: false,
+        content
+      })
     }
     return fileUrl
   }
@@ -330,6 +369,61 @@ export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plai
   return fileUrl
 }
 
+/**
+ * Garantit l'existence d'un conteneur sur le Pod.
+ * @param {string} containerUrl - URL du conteneur (terminée par « / »).
+ * @returns {Promise<string>} URL du conteneur.
+ */
+export async function ensureContainer (containerUrl) {
+  if (IS_MOCK) {
+    if (!mockState.loggedIn) {
+      throw new Error('Non connecté')
+    }
+    if (!MOCK_FILES[containerUrl]) {
+      MOCK_FILES[containerUrl] = []
+    }
+    if (!MOCK_STORAGE.some((container) => container.url === containerUrl)) {
+      const name = decodeURIComponent(
+        containerUrl.split('/').filter(Boolean).pop() || containerUrl
+      )
+      MOCK_STORAGE.push({ url: containerUrl, name, isContainer: true })
+    }
+    return containerUrl
+  }
+
+  try {
+    await createContainerAt(containerUrl, { fetch: session.fetch })
+  } catch (error) {
+    // 409/412 : le conteneur existe déjà.
+    const status = error.statusCode || error.response?.status
+    if (![409, 412].includes(status)) {
+      throw error
+    }
+  }
+
+  return containerUrl
+}
+
+/**
+ * Supprime un fichier du Pod.
+ * @param {string} fileUrl - URL complète de la ressource à supprimer.
+ */
+export async function deleteFileInPod (fileUrl) {
+  if (IS_MOCK) {
+    if (!mockState.loggedIn) {
+      throw new Error('Non connecté')
+    }
+    const containerUrl = fileUrl.slice(0, fileUrl.lastIndexOf('/') + 1)
+    if (MOCK_FILES[containerUrl]) {
+      MOCK_FILES[containerUrl] = MOCK_FILES[containerUrl]
+        .filter((file) => file.url !== fileUrl)
+    }
+    return
+  }
+
+  await deleteFile(fileUrl, { fetch: session.fetch })
+}
+
 export default {
   session,
   discoverOidcIssuer,
@@ -343,5 +437,7 @@ export default {
   listContainer,
   readFileInPod,
   writeFileToPod,
-  writeFileAtUrl
+  writeFileAtUrl,
+  deleteFileInPod,
+  ensureContainer
 }

@@ -73,6 +73,94 @@
         </form>
       </div>
 
+      <!-- Formulaire de modification de document -->
+      <div v-if="showEditForm && editingResource" class="create-form">
+        <h3>Modifier le document</h3>
+        <p class="hint">{{ editingResource.url }}</p>
+        <form @submit.prevent="saveEditedDocument">
+          <div class="form-group">
+            <label for="editDocumentTitle">Titre :</label>
+            <input
+              id="editDocumentTitle"
+              v-model="editDocument.title"
+              type="text"
+              required
+              placeholder="Titre du document"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="editDocumentContent">Contenu :</label>
+            <textarea
+              id="editDocumentContent"
+              v-model="editDocument.content"
+              rows="10"
+              required
+              placeholder="Contenu Markdown"
+            ></textarea>
+          </div>
+
+          <div class="document-meta">
+            <p><strong>URI :</strong> {{ editMeta.uri }}</p>
+            <p><strong>Auteur :</strong> {{ editMeta.author }}</p>
+            <p><strong>Date :</strong> {{ editMeta.date }}</p>
+            <p v-if="editMeta.parentUri">
+              <strong>Parent :</strong>
+              <a :href="editMeta.parentUri" target="_blank" rel="noopener noreferrer">{{ editMeta.parentUri }}</a>
+            </p>
+            <template v-if="editMeta.forkUris.length">
+              <p><strong>Forks :</strong></p>
+              <ul>
+                <li v-for="forkUri in editMeta.forkUris" :key="forkUri">
+                  <a :href="forkUri" target="_blank" rel="noopener noreferrer">{{ forkUri }}</a>
+                </li>
+              </ul>
+            </template>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="isLoading">Enregistrer</button>
+            <button type="button" @click="closeEditForm" class="btn btn-outline">Annuler</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Formulaire de fork -->
+      <div v-if="showForkForm && forkSource" class="create-form">
+        <h3>Forker le document</h3>
+        <p class="hint">Source : {{ forkSource.resource.url }}</p>
+        <form @submit.prevent="createFork">
+          <div class="form-group">
+            <label for="forkTitle">Titre du fork :</label>
+            <input
+              id="forkTitle"
+              v-model="forkDocument.title"
+              type="text"
+              required
+              placeholder="Titre du fork"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="forkContainer">Conteneur cible :</label>
+            <select id="forkContainer" v-model="forkDocument.container" required>
+              <option
+                v-for="container in forkContainers"
+                :key="container.url"
+                :value="container.url"
+              >
+                {{ container.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="isLoading">Créer le fork</button>
+            <button type="button" @click="closeForkForm" class="btn btn-outline">Annuler</button>
+          </div>
+        </form>
+      </div>
+
       <!-- Liste des conteneurs -->
       <div v-if="containers.length > 0" class="containers-list">
         <h3>Conteneurs</h3>
@@ -89,15 +177,48 @@
         <div class="resource-item" v-for="resource in resources" :key="resource.url">
           <h4>{{ resource.name }}</h4>
           <p>{{ resource.description }}</p>
-          <button @click="viewResource(resource.url)" class="btn btn-sm">Voir le contenu</button>
-          <button
-            v-if="isIndexable(resource)"
-            @click="reindexResource(resource)"
-            class="btn btn-sm"
-            :disabled="isLoading"
-          >
-            Réindexer
-          </button>
+          <div class="resource-actions">
+            <button @click="viewResource(resource.url)" class="btn btn-sm">Voir le contenu</button>
+            <button
+              v-if="isEditable(resource)"
+              @click="openEditResource(resource)"
+              class="btn btn-sm"
+              :disabled="isLoading"
+            >
+              Modifier
+            </button>
+            <button
+              v-if="isEditable(resource)"
+              @click="openForkResource(resource)"
+              class="btn btn-sm"
+              :disabled="isLoading"
+            >
+              Forker
+            </button>
+            <button
+              v-if="isIndexable(resource)"
+              @click="reindexResource(resource)"
+              class="btn btn-sm"
+              :disabled="isLoading"
+            >
+              Réindexer
+            </button>
+            <button
+              v-if="isIndexable(resource)"
+              @click="unpublishResource(resource)"
+              class="btn btn-sm"
+              :disabled="isLoading"
+            >
+              Dépublier
+            </button>
+            <button
+              @click="deleteResource(resource)"
+              class="btn btn-sm btn-danger"
+              :disabled="isLoading"
+            >
+              Supprimer
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -109,16 +230,21 @@ import { mapGetters, mapActions } from 'vuex'
 import {
   loginToPod,
   logoutFromPod,
-  restorePreviousSession,
   getSessionInfo,
   isMockMode,
   getPodRoot,
   listContainer,
   readFileInPod,
-  writeFileAtUrl
+  writeFileAtUrl,
+  deleteFileInPod
 } from '../services/solid'
 import { buildDocumentMarkdown, buildDocumentMetadata, parseDocumentMarkdown } from '../services/document'
-import { uploadDocument, reindexDocument } from '../services/albert'
+import { buildForkMarkdown, addForkUriToParentMarkdown } from '../services/fork'
+import {
+  uploadDocument,
+  reindexDocument,
+  unpublishDocument
+} from '../services/albert'
 
 export default {
   name: 'PodView',
@@ -136,17 +262,48 @@ export default {
       podRoot: '',
       isLoading: false,
       loginError: '',
-      podError: ''
+      podError: '',
+      showEditForm: false,
+      editingResource: null,
+      editDocument: {
+        title: '',
+        content: ''
+      },
+      editMeta: {
+        uri: '',
+        author: '',
+        date: '',
+        parentUri: null,
+        forkUris: []
+      },
+      showForkForm: false,
+      forkSource: null,
+      forkDocument: {
+        title: '',
+        container: ''
+      }
     }
   },
   computed: {
-    ...mapGetters(['isLoggedIn', 'user'])
+    ...mapGetters(['isLoggedIn', 'user']),
+    forkContainers () {
+      const list = [...this.containers]
+      if (
+        this.selectedContainer &&
+        !list.some((container) => container.url === this.selectedContainer)
+      ) {
+        list.unshift({ url: this.selectedContainer, name: 'Conteneur courant' })
+      }
+      if (
+        this.podRoot &&
+        !list.some((container) => container.url === this.podRoot)
+      ) {
+        list.push({ url: this.podRoot, name: 'Racine du Pod' })
+      }
+      return list
+    }
   },
   async mounted () {
-    // Restauration silencieuse d'une session déjà active (cookie OIDC conservé)
-    await restorePreviousSession().catch((e) => {
-      console.warn('Restauration de session impossible :', e)
-    })
     const info = getSessionInfo()
     if (info.isLoggedIn && info.webId) {
       await this.login({ webId: info.webId })
@@ -266,7 +423,7 @@ export default {
       }
 
       const base = target.endsWith('/') ? target : `${target}/`
-      const filename = `${this.newDocument.title.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-${Date.now()}.md`
+      const filename = `${this.slugify(this.newDocument.title)}-${Date.now()}.md`
       const documentUrl = `${base}${encodeURIComponent(filename)}`
       const date = new Date().toISOString()
       const markdown = buildDocumentMarkdown({
@@ -375,6 +532,292 @@ export default {
       } finally {
         this.isLoading = false
       }
+    },
+
+    /** Seuls les fichiers Markdown peuvent être édités et forkés. */
+    isEditable (resource) {
+      return /\.(md|markdown)$/i.test(resource.name)
+    },
+
+    slugify (value) {
+      return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9-_]+/gi, '-')
+        .replace(/^-+|-+$/g, '')
+        .toLowerCase()
+    },
+
+    normalizeDate (value) {
+      if (value instanceof Date) return value.toISOString()
+      return value || new Date().toISOString()
+    },
+
+    closeEditForm () {
+      this.showEditForm = false
+      this.editingResource = null
+      this.editDocument = { title: '', content: '' }
+      this.editMeta = {
+        uri: '',
+        author: '',
+        date: '',
+        parentUri: null,
+        forkUris: []
+      }
+    },
+
+    closeForkForm () {
+      this.showForkForm = false
+      this.forkSource = null
+      this.forkDocument = { title: '', container: '' }
+    },
+
+    async openEditResource (resource) {
+      this.isLoading = true
+      try {
+        const markdown = await readFileInPod(resource.url)
+        const { frontmatter, body } = parseDocumentMarkdown(markdown)
+        const webId = this.user?.webId || frontmatter.author || ''
+
+        this.editingResource = resource
+        this.editDocument = {
+          title: frontmatter.name || resource.name.replace(/\.(md|markdown)$/i, ''),
+          content: body.trim()
+        }
+        this.editMeta = {
+          uri: frontmatter.uri || resource.url,
+          author: frontmatter.author || webId,
+          date: this.normalizeDate(frontmatter.date),
+          parentUri: frontmatter.parentUri || null,
+          forkUris: Array.isArray(frontmatter.forkUris) ? frontmatter.forkUris : []
+        }
+        this.showEditForm = true
+        this.showCreateForm = false
+        this.showForkForm = false
+      } catch (error) {
+        console.error('Erreur lors de l\'ouverture du document :', error)
+        alert('Impossible de lire le document : ' + (error.message || error))
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async saveEditedDocument () {
+      if (!this.editingResource || !this.editDocument.title || !this.editDocument.content) {
+        return
+      }
+
+      const resource = this.editingResource
+      const webId = this.user?.webId || this.editMeta.author
+      if (!webId) {
+        alert('Impossible de déterminer votre WebID : reconnectez-vous à votre Pod.')
+        return
+      }
+
+      const markdown = buildDocumentMarkdown({
+        uri: this.editMeta.uri || resource.url,
+        title: this.editDocument.title,
+        body: this.editDocument.content,
+        author: webId,
+        date: this.editMeta.date || new Date().toISOString(),
+        parentUri: this.editMeta.parentUri,
+        forkUris: this.editMeta.forkUris
+      })
+
+      this.isLoading = true
+      let warning = ''
+
+      try {
+        await writeFileAtUrl(resource.url, markdown, 'text/markdown;charset=utf-8')
+      } catch (error) {
+        console.error('Erreur lors de la modification du document :', error)
+        alert('Impossible de modifier le document sur le Pod : ' + (error.message || error))
+        this.isLoading = false
+        return
+      }
+
+      try {
+        await reindexDocument({
+          content: markdown,
+          fileName: resource.name,
+          metadata: buildDocumentMetadata({
+            uri: this.editMeta.uri || resource.url,
+            author: webId,
+            date: this.editMeta.date || new Date().toISOString(),
+            parentUri: this.editMeta.parentUri,
+            forkUris: this.editMeta.forkUris
+          })
+        })
+      } catch (error) {
+        console.error('Erreur lors de la réindexation après modification :', error)
+        warning = `\n\nLe document est modifié sur le Pod, mais sa réindexation Albert a échoué : ${error.message || error}`
+      }
+
+      await this.loadResources(this.selectedContainer)
+      this.closeEditForm()
+      this.isLoading = false
+      alert(`Document modifié :\n${resource.url}${warning}`)
+    },
+
+    async openForkResource (resource) {
+      this.isLoading = true
+      try {
+        const markdown = await readFileInPod(resource.url)
+        const { frontmatter } = parseDocumentMarkdown(markdown)
+        const containerUrl = resource.url.slice(0, resource.url.lastIndexOf('/') + 1)
+
+        this.forkSource = { resource, markdown, frontmatter, containerUrl }
+        this.forkDocument = {
+          title: `${frontmatter.name || resource.name.replace(/\.(md|markdown)$/i, '')} (fork)`,
+          container: this.selectedContainer || containerUrl
+        }
+        this.showForkForm = true
+        this.showCreateForm = false
+        this.showEditForm = false
+      } catch (error) {
+        console.error('Erreur lors de l\'ouverture du fork :', error)
+        alert('Impossible de lire le document à forker : ' + (error.message || error))
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async createFork () {
+      if (!this.forkSource || !this.forkDocument.title) return
+
+      const source = this.forkSource
+      const webId = this.user?.webId || source.frontmatter.author
+      if (!webId) {
+        alert('Impossible de déterminer votre WebID : reconnectez-vous à votre Pod.')
+        return
+      }
+
+      const parentUri = source.frontmatter.uri || source.resource.url
+      const container = this.forkDocument.container || source.containerUrl
+      const base = container.endsWith('/') ? container : `${container}/`
+      const filename = `${this.slugify(this.forkDocument.title)}-${Date.now()}.md`
+      const forkUri = `${base}${encodeURIComponent(filename)}`
+      const date = new Date().toISOString()
+
+      const forkMarkdown = buildForkMarkdown({
+        parentMarkdown: source.markdown,
+        parentUri,
+        forkUri,
+        forkTitle: this.forkDocument.title,
+        author: webId,
+        date
+      })
+      const parentMarkdown = addForkUriToParentMarkdown({
+        parentMarkdown: source.markdown,
+        forkUri,
+        parentUriFallback: source.resource.url,
+        authorFallback: webId
+      })
+      const parentFrontmatter = parseDocumentMarkdown(parentMarkdown).frontmatter
+
+      this.isLoading = true
+      let warning = ''
+
+      try {
+        await writeFileAtUrl(forkUri, forkMarkdown, 'text/markdown;charset=utf-8')
+        await writeFileAtUrl(source.resource.url, parentMarkdown, 'text/markdown;charset=utf-8')
+      } catch (error) {
+        console.error('Erreur lors de la création du fork :', error)
+        alert('Impossible de créer le fork sur le Pod : ' + (error.message || error))
+        this.isLoading = false
+        return
+      }
+
+      try {
+        await reindexDocument({
+          content: forkMarkdown,
+          fileName: filename,
+          metadata: buildDocumentMetadata({
+            uri: forkUri,
+            author: webId,
+            date,
+            parentUri,
+            forkUris: []
+          })
+        })
+        await reindexDocument({
+          content: parentMarkdown,
+          fileName: source.resource.name,
+          metadata: buildDocumentMetadata({
+            uri: parentFrontmatter.uri || source.resource.url,
+            author: parentFrontmatter.author || webId,
+            date: this.normalizeDate(parentFrontmatter.date),
+            parentUri: parentFrontmatter.parentUri || null,
+            forkUris: Array.isArray(parentFrontmatter.forkUris)
+              ? parentFrontmatter.forkUris
+              : []
+          })
+        })
+      } catch (error) {
+        console.error('Erreur lors de la réindexation du fork :', error)
+        warning = `\n\nLe fork est créé sur le Pod, mais sa réindexation Albert a échoué : ${error.message || error}`
+      }
+
+      await this.loadResources(container)
+      this.closeForkForm()
+      this.isLoading = false
+      alert(`Fork créé :\n${forkUri}${warning}`)
+    },
+
+    async unpublishResource (resource) {
+      this.isLoading = true
+      try {
+        const result = await unpublishDocument({ fileName: resource.name })
+        const count = Array.isArray(result?.deleted_document_ids)
+          ? result.deleted_document_ids.length
+          : 0
+
+        alert(
+          count > 0
+            ? `Document retiré d'Albert (${count} version(s)) :\n${resource.name}`
+            : `Aucune version Albert trouvée pour :\n${resource.name}`
+        )
+      } catch (error) {
+        console.error('Erreur lors de la dépublication :', error)
+        alert(`Impossible de dépublier ${resource.name} : ${error.message || error}`)
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async deleteResource (resource) {
+      if (!confirm(`Supprimer définitivement ${resource.name} du Pod et d'Albert ?`)) {
+        return
+      }
+
+      this.isLoading = true
+      let warning = ''
+
+      try {
+        try {
+          await unpublishDocument({ fileName: resource.name })
+        } catch (error) {
+          console.error('Erreur lors de la suppression Albert :', error)
+          warning = `\n\nLa suppression dans Albert a échoué : ${error.message || error}`
+        }
+
+        await deleteFileInPod(resource.url)
+
+        if (this.editingResource?.url === resource.url) {
+          this.closeEditForm()
+        }
+        if (this.forkSource?.resource.url === resource.url) {
+          this.closeForkForm()
+        }
+
+        await this.loadResources(this.selectedContainer)
+        alert(`Document supprimé du Pod :\n${resource.url}${warning}`)
+      } catch (error) {
+        console.error('Erreur lors de la suppression du document :', error)
+        alert(`Impossible de supprimer ${resource.name} : ${error.message || error}`)
+      } finally {
+        this.isLoading = false
+      }
     }
   }
 }
@@ -457,12 +900,42 @@ export default {
 }
 
 .form-group input,
-.form-group textarea {
+.form-group textarea,
+.form-group select {
   width: 100%;
   padding: 0.5rem;
   border: 1px solid #ccc;
   border-radius: 4px;
   font-family: inherit;
+}
+
+.document-meta {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+  word-break: break-all;
+}
+
+.document-meta p {
+  margin: 0.25rem 0;
+}
+
+.document-meta ul {
+  margin: 0.25rem 0 0.25rem 1.25rem;
+}
+
+.document-meta a {
+  color: #1976D2;
+}
+
+.resource-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .form-actions {
@@ -501,6 +974,11 @@ export default {
   background-color: transparent;
   color: #1976D2;
   border: 1px solid #1976D2;
+}
+
+.btn-danger {
+  background-color: #f44336;
+  color: white;
 }
 
 .btn-sm {

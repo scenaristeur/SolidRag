@@ -10,7 +10,12 @@
       </p>
     </div>
 
-    <div class="needs-form">
+    <div v-if="!isLoggedIn" class="login-notice">
+      <p>Connectez-vous à votre Pod pour enregistrer et partager vos besoins.</p>
+      <router-link to="/pod" class="btn btn-primary">Se connecter</router-link>
+    </div>
+
+    <div v-if="isLoggedIn" class="needs-form">
       <h3>Ajouter un nouveau besoin</h3>
       <form @submit.prevent="addNeed">
         <div class="form-group">
@@ -38,7 +43,9 @@
       </form>
     </div>
 
-    <div class="needs-list">
+    <div v-if="isLoggedIn" class="needs-list">
+      <p v-if="shareError" class="share-error">{{ shareError }}</p>
+
       <h3>Mes besoins personnels</h3>
 
       <div v-if="userNeeds.length === 0" class="empty-state">
@@ -81,6 +88,23 @@
       </div>
 
       <h3>Besoins partagés par la communauté</h3>
+      <p class="hint">
+        Les besoins partagés sont publiés dans le fichier public
+        <code>public/needs.json</code> de votre Pod et indexés dans la
+        collection Albert du projet. L'indexation peut prendre quelques
+        secondes avant d'être visible dans le chat.
+      </p>
+
+      <div v-if="sharedNeeds.length > 0" class="shared-actions">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          @click="reindexSharedNeeds"
+          :disabled="isReindexing"
+        >
+          {{ isReindexing ? 'Réindexation…' : 'Réindexer les besoins partagés' }}
+        </button>
+      </div>
 
       <div v-if="sharedNeeds.length === 0" class="empty-state">
         <p>Aucun besoin partagé par la communauté pour le moment.</p>
@@ -94,11 +118,27 @@
         >
           <div class="need-content">
             <p>{{ need.text }}</p>
-            <small class="need-date">Par {{ need.author || 'Anonyme' }} - {{ formatDate(need.date) }}</small>
+            <small class="need-date">
+              Par
+              <a
+                v-if="need.author"
+                :href="authorProfileUrl(need.author)"
+                target="_blank"
+                rel="noopener noreferrer"
+              >{{ authorName(need.author) }}</a>
+              <span v-else>Anonyme</span>
+              - {{ formatDate(need.date) }}
+            </small>
           </div>
           <div class="need-actions">
             <button @click="useNeed(need)" class="btn btn-sm btn-primary">
               Utiliser ce besoin
+            </button>
+            <button @click="toggleShare(need)" class="btn btn-sm btn-outline">
+              Ne plus partager
+            </button>
+            <button @click="deleteNeed(need.id)" class="btn btn-sm btn-danger">
+              Supprimer
             </button>
           </div>
         </div>
@@ -109,6 +149,7 @@
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
+import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 
 export default {
   name: 'NeedsView',
@@ -117,17 +158,18 @@ export default {
       newNeed: {
         text: '',
         shared: false
-      }
+      },
+      isReindexing: false
     }
   },
   computed: {
-    ...mapGetters(['userNeeds', 'sharedNeeds'])
+    ...mapGetters(['isLoggedIn', 'userNeeds', 'sharedNeeds', 'shareError'])
   },
   mounted () {
     this.loadNeeds()
   },
   methods: {
-    ...mapActions(['loadNeeds', 'addNeed', 'deleteNeed', 'toggleShare']),
+    ...mapActions(['loadNeeds']),
 
     async addNeed () {
       if (!this.newNeed.text.trim()) return
@@ -136,12 +178,52 @@ export default {
         await this.$store.dispatch('addNeed', {
           ...this.newNeed,
           id: Date.now(),
-          date: new Date().toISOString().split('T')[0]
+          date: new Date().toISOString()
         })
         this.newNeed = { text: '', shared: false }
       } catch (error) {
         console.error('Erreur lors de l\'ajout du besoin:', error)
+        alert(`Impossible d'enregistrer le besoin : ${error.message || error}`)
       }
+    },
+
+    async deleteNeed (needId) {
+      try {
+        await this.$store.dispatch('deleteNeed', needId)
+      } catch (error) {
+        console.error('Erreur lors de la suppression du besoin:', error)
+        alert(`Impossible de supprimer le besoin : ${error.message || error}`)
+      }
+    },
+
+    async toggleShare (need) {
+      try {
+        await this.$store.dispatch('toggleShare', need)
+      } catch (error) {
+        console.error('Erreur lors du partage du besoin:', error)
+        alert(`Impossible de modifier le partage : ${error.message || error}`)
+      }
+    },
+
+    async reindexSharedNeeds () {
+      this.isReindexing = true
+      try {
+        await this.$store.dispatch('reindexSharedNeeds')
+        alert('Besoins partagés réindexés dans Albert.')
+      } catch (error) {
+        console.error('Erreur lors de la réindexation des besoins :', error)
+        alert(`Impossible de réindexer les besoins : ${error.message || error}`)
+      } finally {
+        this.isReindexing = false
+      }
+    },
+
+    authorName (webId) {
+      return getWebIdDisplayName(webId)
+    },
+
+    authorProfileUrl (webId) {
+      return getWebIdProfileUrl(webId)
     },
 
     formatDate (dateString) {
@@ -150,8 +232,8 @@ export default {
     },
 
     useNeed (need) {
-      // Dans une implémentation réelle, cela pourrait pré-remplir un champ de recherche
-      alert(`Besoin sélectionné : "${need.text}"`)
+      this.$store.commit('SET_ACTIVE_NEED', need)
+      this.$router.push('/chat')
     }
   }
 }
@@ -168,6 +250,37 @@ export default {
   padding: 1rem;
   border-radius: 8px;
   margin-bottom: 2rem;
+}
+
+.login-notice {
+  background: #fff3e0;
+  border: 1px solid #ffb74d;
+  border-radius: 8px;
+  padding: 1.5rem;
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.login-notice p {
+  margin-bottom: 1rem;
+}
+
+.share-error {
+  background: #ffebee;
+  color: #c62828;
+  border: 1px solid #ffcdd2;
+  border-radius: 6px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.shared-actions {
+  margin-bottom: 1rem;
+}
+
+.hint {
+  color: #6c757d;
+  font-size: 0.9rem;
 }
 
 .needs-form {
@@ -231,6 +344,10 @@ export default {
 .need-date {
   color: #6c757d;
   font-size: 0.875rem;
+}
+
+.need-date a {
+  color: #1976D2;
 }
 
 .need-actions {

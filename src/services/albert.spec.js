@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { searchAlbert, chatCompletion, uploadDocument, reindexDocument } from './albert'
+import {
+  searchAlbert,
+  chatCompletion,
+  uploadDocument,
+  reindexDocument,
+  unpublishDocument,
+  listDocuments
+} from './albert'
 
 function jsonResponse (body, { ok = true, status = 200 } = {}) {
   return {
@@ -158,5 +165,37 @@ describe('service Albert', () => {
   it('refuse une collection invalide', async () => {
     await expect(uploadDocument({ content: '# Document', collectionId: 'abc' })).rejects.toThrow(/collection Albert/)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('retire un document d\'Albert par son nom de fichier', async () => {
+    fetch.mockResolvedValue(jsonResponse({
+      deleted_document_ids: [123],
+      failed_deletions: []
+    }))
+
+    await unpublishDocument({ fileName: 'document.md', collectionId: 42 })
+
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toContain('/v1/documents/unpublish')
+    expect(JSON.parse(init.body)).toEqual({
+      fileName: 'document.md',
+      collectionId: 42
+    })
+  })
+
+  it('exige un nom de fichier pour dépublier', async () => {
+    await expect(unpublishDocument({})).rejects.toThrow(/nom du fichier/)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('liste les documents de la collection', async () => {
+    fetch.mockResolvedValue(jsonResponse({ data: [{ id: 1 }, { id: 2 }] }))
+
+    await listDocuments({ collectionId: 42, limit: 10 })
+
+    const [url] = fetch.mock.calls[0]
+    expect(url).toContain('/v1/documents?')
+    expect(url).toContain('collectionId=42')
+    expect(url).toContain('limit=10')
   })
 })

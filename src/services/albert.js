@@ -183,3 +183,75 @@ export async function uploadDocument ({
 export async function reindexDocument (params = {}) {
   return uploadDocument({ ...params, replace: true })
 }
+
+/**
+ * Liste les documents actuellement présents dans la collection.
+ * Permet notamment d'écarter les résultats d'index encore marqués
+ * comme supprimés (cohérence différée côté Albert).
+ * @param {object} params
+ * @param {number|string} [params.collectionId] Collection cible.
+ * @param {number} [params.limit] Nombre maximum de documents (100 max).
+ * @param {number} [params.offset] Décalage de pagination.
+ */
+export async function listDocuments ({ collectionId, limit = 100, offset = 0 } = {}) {
+  const params = new URLSearchParams()
+  const targetCollection = collectionId ?? getDefaultCollectionId()
+
+  if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
+    const numericCollectionId = Number(targetCollection)
+    if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
+      throw new Error('Identifiant de collection Albert invalide.')
+    }
+    params.set('collectionId', String(numericCollectionId))
+  }
+  params.set('limit', String(Math.min(Number(limit) || 100, 100)))
+  params.set('offset', String(Number(offset) || 0))
+
+  const res = await proxyFetch(`/v1/documents?${params.toString()}`, {
+    method: 'GET'
+  })
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || `Erreur liste des documents (${res.status})`)
+  }
+
+  return res.json()
+}
+
+/**
+ * Retire un document d'Albert sans toucher au fichier du Pod.
+ * Toutes les versions portant le même nom de fichier sont supprimées.
+ * @param {object} params
+ * @param {string} params.fileName Nom du fichier tel qu'indexé.
+ * @param {number|string} [params.collectionId] Collection cible.
+ */
+export async function unpublishDocument ({ fileName, collectionId } = {}) {
+  if (!fileName) {
+    throw new Error('Le nom du fichier est requis.')
+  }
+
+  const payload = { fileName }
+  const targetCollection = collectionId ?? getDefaultCollectionId()
+
+  if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
+    const numericCollectionId = Number(targetCollection)
+    if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
+      throw new Error('Identifiant de collection Albert invalide.')
+    }
+    payload.collectionId = numericCollectionId
+  }
+
+  const res = await proxyFetch('/v1/documents/unpublish', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || `Erreur dépublipostage (${res.status})`)
+  }
+
+  return res.json()
+}

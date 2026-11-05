@@ -1,4 +1,5 @@
 import yaml from 'js-yaml'
+import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 
 /**
  * Utilitaires de sérialisation / désérialisation des documents publiés.
@@ -80,6 +81,55 @@ export function buildDocumentMarkdown ({
     noRefs: true,
     sortKeys: false
   })
+  return `---\n${yamlText}---\n\n${body}\n`
+}
+
+/**
+ * Construit le document Markdown qui regroupe les besoins partagés.
+ * Ce document est indexé dans Albert pour être retrouvé par le chat
+ * de n'importe quel utilisateur.
+ * @param {object} params
+ * @param {string} params.uri URI du fichier public des besoins.
+ * @param {Array} params.needs Besoins partagés.
+ * @param {string} [params.date] Date ISO de mise à jour.
+ * @returns {string}
+ */
+export function buildNeedCollectionMarkdown ({
+  uri,
+  needs,
+  date = new Date().toISOString()
+}) {
+  const frontmatter = {
+    '@context': DOCUMENT_CONTEXT,
+    type: 'NeedCollection',
+    uri,
+    name: 'Besoins partagés',
+    date,
+    count: needs.length
+  }
+
+  const yamlText = yaml.dump(frontmatter, {
+    lineWidth: -1,
+    noRefs: true,
+    sortKeys: false
+  })
+
+  const body = needs
+    .map((need, index) => {
+      const author = need.author || ''
+      const authorName = getWebIdDisplayName(author)
+      const authorProfile = getWebIdProfileUrl(author)
+
+      return [
+        `## Besoin ${index + 1}`,
+        `Auteur : ${authorName}`,
+        authorProfile ? `Profil : ${authorProfile}` : '',
+        `Date : ${need.date || ''}`,
+        `Besoin : ${need.text}`
+      ].filter(Boolean).join('\n')
+    })
+    .join('\n\n')
+
   return `---\n${yamlText}---\n\n${body}\n`
 }
 

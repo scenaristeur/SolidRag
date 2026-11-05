@@ -8,18 +8,27 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Connexion sécurisée à des Pods décentralisés
 - Navigation dans les conteneurs de documents
 - Création et publication de documents Markdown avec frontmatter YAML-LD
-- Indexation des documents publiés dans la collection Albert du projet
-- Support du "fork" de documents (métadonnées prévues dans le frontmatter)
+- Modification d'un document et réindexation automatique
+- Fork d'un document avec mise à jour des URI parent/descendants
+- Dépublication (retrait d'Albert sans supprimer le fichier du Pod)
+- Suppression d'un document du Pod et de la collection Albert
+- Indexation et réindexation des documents dans la collection Albert du projet
 
 ### 2. Recherche Sémantique (RAG)
 - Interface de chat avec Albert RAG
-- Recherche sémantique dans les documents publiés
-- Génération de réponses basées sur le contexte trouvé
+- Recherche sémantique/hybride/lexicale dans les documents publiés
+- Réglages de pertinence : mode direct ou étendu, nombre de documents
+- Filtres par auteur, URI ou date
+- Génération de réponses synthétiques avec sources cliquables
+- Indicateur de progression pendant la recherche et la génération
 
 ### 3. Gestion des Besoins Utilisateurs
 - Expression des besoins en mots simples
-- Partage des besoins avec la communauté
-- Utilisation des besoins pour améliorer les résultats de recherche
+- Persistance des besoins dans `needs.json` sur le Pod
+- Publication des besoins partagés dans `public/needs.json`
+- Indexation des besoins partagés dans Albert via `shared-needs.md`
+- Utilisation d'un besoin actif pour orienter la recherche RAG
+- Suppression et retrait du partage des besoins
 
 ## Architecture
 
@@ -65,6 +74,7 @@ Le proxy expose trois routes :
 | `POST /v1/search` | Recherche RAG, filtrée via `collection_ids` |
 | `POST /v1/chat/completions` | Génération de la réponse avec le contexte |
 | `POST /v1/documents` | Indexation d'un document Markdown dans la collection |
+| `POST /v1/documents/unpublish` | Retrait d'un document de la collection, sans toucher au Pod |
 
 Le proxy gère automatiquement une **collection privée** nommée par
 `ALBERT_COLLECTION_NAME` (par défaut `solid-albert-bridge`). Au premier usage,
@@ -80,6 +90,43 @@ suffit donc de renseigner `ALBERT_API_KEY` pour que l'indexation fonctionne.
 > provoque des erreurs `fetch failed`, alors que `axios` respecte ces
 > variables et traverse correctement le proxy sortant. Si vous utilisez
 > l'application hors de ce contexte, le comportement reste identique.
+
+## Besoins utilisateurs et Pod
+
+Les besoins personnels sont enregistrés dans un fichier JSON-LD à la racine
+du Pod :
+
+```text
+<racine-du-pod>/needs.json
+```
+
+Les besoins marqués comme partagés sont également publiés dans :
+
+```text
+<racine-du-pod>/public/needs.json
+```
+
+Ils sont également regroupés dans un document Markdown `shared-needs.md` indexé
+dans la collection Albert. Ce document permet au chat de retrouver les besoins
+partagés, y compris depuis le compte d'un autre utilisateur. L'indexation
+Albert peut être différée de quelques secondes après le partage.
+
+Le conteneur `public/` est créé automatiquement s'il n'existe pas. Le fichier
+public est accessible en lecture aux autres utilisateurs du Web ; le fichier
+personnel reste privé.
+
+> Limite actuelle : la découverte automatique des besoins publiés par les
+> autres utilisateurs (annuaire de Pods) n'est pas encore implémentée. La
+> section « Besoins partagés » affiche les besoins partagés depuis le Pod
+> courant.
+
+Les auteurs sont affichés avec un identifiant court (par exemple `connect`
+pour `https://connect.solidcommunity.net/profile/card#me`) et un lien vers
+leur profil Solid.
+
+Depuis la page **Mes Besoins**, le bouton « Utiliser ce besoin » place le
+besoin dans le contexte du chat RAG. Il est alors affiché comme « Besoin
+actif » et utilisé pour enrichir la requête de recherche.
 
 ## Authentification Solid (OIDC)
 
