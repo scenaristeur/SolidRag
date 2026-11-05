@@ -1,7 +1,7 @@
 <template>
   <div class="pod-view">
     <h2>Gestion de mon Pod Solid</h2>
-    
+
     <div v-if="!isLoggedIn" class="login-section">
       <h3>Connectez-vous à votre Pod</h3>
       <p class="hint">L'authentification est réalisée via Solid OIDC sur votre fournisseur de Pod.</p>
@@ -10,13 +10,13 @@
       </button>
       <p v-if="loginError" class="login-error">{{ loginError }}</p>
     </div>
-    
+
     <div v-else>
       <div class="pod-info">
         <p class="connected-as">Connecté en tant que : <strong>{{ user.webId || user.name }}</strong></p>
         <button @click="handleLogout" class="btn btn-outline">Déconnexion</button>
       </div>
-      
+
       <div class="actions-section">
         <h3>Actions</h3>
         <button @click="showCreateForm = true" class="btn btn-primary" :disabled="isLoading">Créer un nouveau document</button>
@@ -90,6 +90,14 @@
           <h4>{{ resource.name }}</h4>
           <p>{{ resource.description }}</p>
           <button @click="viewResource(resource.url)" class="btn btn-sm">Voir le contenu</button>
+          <button
+            v-if="isIndexable(resource)"
+            @click="reindexResource(resource)"
+            class="btn btn-sm"
+            :disabled="isLoading"
+          >
+            Réindexer
+          </button>
         </div>
       </div>
     </div>
@@ -103,15 +111,18 @@ import {
   logoutFromPod,
   restorePreviousSession,
   getSessionInfo,
+  isMockMode,
   getPodRoot,
   listContainer,
   readFileInPod,
-  writeFileToPod
+  writeFileAtUrl
 } from '../services/solid'
+import { buildDocumentMarkdown, buildDocumentMetadata, parseDocumentMarkdown } from '../services/document'
+import { uploadDocument, reindexDocument } from '../services/albert'
 
 export default {
   name: 'PodView',
-  data() {
+  data () {
     return {
       showCreateForm: false,
       newDocument: {
@@ -131,7 +142,7 @@ export default {
   computed: {
     ...mapGetters(['isLoggedIn', 'user'])
   },
-  async mounted() {
+  async mounted () {
     // Restauration silencieuse d'une session déjà active (cookie OIDC conservé)
     await restorePreviousSession().catch((e) => {
       console.warn('Restauration de session impossible :', e)
@@ -146,24 +157,26 @@ export default {
     ...mapActions(['login', 'logout']),
 
     /** URL de retour OIDC : la même app sur /redirect */
-    getRedirectUrl() {
+    getRedirectUrl () {
       const base = import.meta.env.VITE_APP_BASE_URL || window.location.origin
       return `${base}/redirect`
     },
 
-    async handleLogin() {
+    async handleLogin () {
       this.isLoading = true
       this.loginError = ''
       this.podError = ''
       try {
-        // WebID configuré côté serveur (.env via VITE_SOLID_WEB_ID), sinon invité à le saisir
+        // WebID configuré côté serveur (.env via VITE_SOLID_WEB_ID).
+        // En mode mock, le service Solid utilise son propre WebID simulé :
+        // aucun WebID réel n'est donc requis.
         const webId = import.meta.env.VITE_SOLID_WEB_ID
-        if (!webId) {
+        if (!webId && !isMockMode()) {
           throw new Error('Aucun WebID configuré (variable VITE_SOLID_WEB_ID).')
         }
         const redirectUrl = this.getRedirectUrl()
         // Ce login redirige le navigateur vers l'issuer OIDC puis revient sur /redirect
-        await loginToPod(webId, redirectUrl, 'Solid-Albert Bridge')
+        await loginToPod(webId || '', redirectUrl, 'Solid-Albert Bridge')
         // Si on arrive ici sans redirection (issuer de type "no redirect" ou mode mock),
         // on finalise directement la session.
         const info = getSessionInfo()
@@ -179,7 +192,7 @@ export default {
       }
     },
 
-    async handleLogout() {
+    async handleLogout () {
       try {
         await logoutFromPod()
       } catch (e) {
@@ -194,7 +207,7 @@ export default {
       this.showCreateForm = false
     },
 
-    async loadContainers() {
+    async loadContainers () {
       this.isLoading = true
       this.podError = ''
       try {
@@ -217,7 +230,7 @@ export default {
       }
     },
 
-    async loadResources(containerUrl) {
+    async loadResources (containerUrl) {
       this.isLoading = true
       this.selectedContainer = containerUrl
       try {
@@ -230,7 +243,7 @@ export default {
       }
     },
 
-    async createDocument() {
+    async createDocument () {
       if (!this.newDocument.title || !this.newDocument.content) return
       // Détermine le conteneur cible : sélection explicite, sinon premier
       // conteneur disponible, sinon racine du Pod.
@@ -246,35 +259,121 @@ export default {
         return
       }
 
+      const webId = this.user?.webId
+      if (!webId) {
+        alert('Impossible de déterminer votre WebID : reconnectez-vous à votre Pod.')
+        return
+      }
+
+      const base = target.endsWith('/') ? target : `${target}/`
+      const filename = `${this.newDocument.title.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-${Date.now()}.md`
+      const documentUrl = `${base}${encodeURIComponent(filename)}`
+      const date = new Date().toISOString()
+      const markdown = buildDocumentMarkdown({
+        uri: documentUrl,
+        title: this.newDocument.title,
+        body: this.newDocument.content,
+        author: webId,
+        date
+      })
+
       this.isLoading = true
+      let indexWarning = ''
+
       try {
-        const filename = `${this.newDocument.title.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-${Date.now()}.md`
-        const savedUrl = await writeFileToPod(
-          target,
-          filename,
-          this.newDocument.content,
-          'text/markdown;charset=utf-8'
-        )
-        // Relance le listing pour afficher le nouveau fichier
-        await this.loadResources(target)
-        this.newDocument = { title: '', content: '', shareWithOthers: false }
-        this.showCreateForm = false
-        alert(`Document créé avec succès :\n${savedUrl}`)
+        // 1. Écriture du document (frontmatter YAML-LD inclus) sur le Pod
+        await writeFileAtUrl(documentUrl, markdown, 'text/markdown;charset=utf-8')
       } catch (error) {
         console.error('Erreur lors de la création du document:', error)
         alert('Impossible de créer le document sur le Pod : ' + (error.message || error))
+        this.isLoading = false
+        return
+      }
+
+      try {
+        // 2. Indexation dans la collection Albert publique du projet
+        await uploadDocument({
+          content: markdown,
+          fileName: filename,
+          metadata: buildDocumentMetadata({
+            uri: documentUrl,
+            author: webId,
+            date
+          })
+        })
+      } catch (error) {
+        console.error('Erreur lors de l\'indexation Albert :', error)
+        indexWarning = `\n\nLe document est bien enregistré sur le Pod, mais son indexation Albert a échoué : ${error.message || error}`
+      }
+
+      try {
+        // Relance le listing pour afficher le nouveau fichier
+        await this.loadResources(target)
       } finally {
         this.isLoading = false
       }
+
+      this.newDocument = { title: '', content: '', shareWithOthers: false }
+      this.showCreateForm = false
+      alert(`Document créé avec succès :\n${documentUrl}${indexWarning}`)
     },
 
-    async viewResource(url) {
+    async viewResource (url) {
       try {
         const content = await readFileInPod(url)
         alert(`Contenu de ${url} :\n\n${content.slice(0, 2000)}`)
       } catch (error) {
         console.error('Erreur lors de la lecture du fichier:', error)
         alert('Impossible de lire le fichier : ' + (error.message || error))
+      }
+    },
+
+    /** Seuls les formats texte peuvent être indexés dans Albert. */
+    isIndexable (resource) {
+      return /\.(md|markdown|txt|html)$/i.test(resource.name)
+    },
+
+    async reindexResource (resource) {
+      this.isLoading = true
+      try {
+        const markdown = await readFileInPod(resource.url)
+        const { frontmatter } = parseDocumentMarkdown(markdown)
+        const webId = this.user?.webId || frontmatter.author
+
+        if (!webId) {
+          throw new Error('WebID introuvable : reconnectez-vous à votre Pod.')
+        }
+
+        const rawDate = frontmatter.date
+        const date = rawDate instanceof Date
+          ? rawDate.toISOString()
+          : (rawDate || new Date().toISOString())
+
+        const result = await reindexDocument({
+          content: markdown,
+          fileName: resource.name,
+          metadata: buildDocumentMetadata({
+            uri: frontmatter.uri || resource.url,
+            author: webId,
+            date,
+            parentUri: frontmatter.parentUri || null,
+            forkUris: Array.isArray(frontmatter.forkUris) ? frontmatter.forkUris : []
+          })
+        })
+
+        if (Array.isArray(result?.failed_deletions) && result.failed_deletions.length > 0) {
+          alert(
+            'Document réindexé, mais les anciennes versions suivantes n\'ont pas pu être supprimées :\n' +
+            result.failed_deletions.join(', ')
+          )
+        } else {
+          alert(`Document réindexé dans Albert :\n${resource.name}`)
+        }
+      } catch (error) {
+        console.error('Erreur lors de la réindexation :', error)
+        alert(`Impossible de réindexer ${resource.name} : ${error.message || error}`)
+      } finally {
+        this.isLoading = false
       }
     }
   }

@@ -8,11 +8,13 @@
     "dev:proxy": "node server/index.js",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
-    "lint": "eslint src --ext .js,.vue --fix",
+    "lint": "eslint src --ext .js,.vue",
+    "lint:fix": "eslint src --ext .js,.vue --fix",
     "serve": "vite preview --host"
   },
   "keywords": [
@@ -31,6 +33,7 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
+    "js-yaml": "^4.3.2",
     "undici": "^8.12.3",
     "vite-plugin-pwa": "^0.17.0",
     "vue": "^3.4.0",

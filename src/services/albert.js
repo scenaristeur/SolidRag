@@ -5,16 +5,81 @@
 
 const PROXY_URL = import.meta.env.VITE_ALBERT_PROXY_URL || 'http://localhost:8787'
 
+function getDefaultCollectionId () {
+  return import.meta.env.VITE_ALBERT_COLLECTION_ID || ''
+}
+
+/**
+ * Appelle le proxy avec un message d'erreur explicite si celui-ci est arrêté.
+ * Un échec réseau (proxy non démarré) est indistinguable d'un problème CORS
+ * côté navigateur : on guide donc l'utilisateur vers la commande à lancer.
+ */
+async function proxyFetch (path, options) {
+  try {
+    return await fetch(`${PROXY_URL}${path}`, options)
+  } catch (error) {
+    throw new Error(
+      `Proxy Albert injoignable sur ${PROXY_URL}. ` +
+      `Vérifiez que « npm run dev:proxy » est démarré. (${error.message})`
+    )
+  }
+}
+
+/**
+ * Normalise les paramètres de filtrage par collection.
+ * L'API Albert attend `collection_ids` au niveau racine de la requête.
+ * On accepte aussi `collectionIds`, `collection_ids`, `collection_id` et
+ * l'ancien format `{ filters: { collection_ids: [...] } }`.
+ * @param {object} params
+ * @returns {{ rest: object, collectionIds: number[] }}
+ */
+function resolveCollectionIds (params = {}) {
+  const { collectionIds, filters, ...rest } = params
+  /* eslint-disable camelcase */
+  const legacyCollectionIds = rest.collection_ids ??
+    (filters && filters.collection_ids)
+  const legacyCollectionId = rest.collection_id
+  delete rest.collection_ids
+  delete rest.collection_id
+  /* eslint-enable camelcase */
+  let ids = collectionIds ?? legacyCollectionIds
+
+  if (ids == null && legacyCollectionId != null) {
+    ids = [legacyCollectionId]
+  }
+  const defaultCollectionId = getDefaultCollectionId()
+  if (ids == null && defaultCollectionId) {
+    ids = [defaultCollectionId]
+  }
+  if (ids != null && !Array.isArray(ids)) {
+    ids = [ids]
+  }
+
+  const normalizedIds = (ids || [])
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0)
+
+  return { rest, collectionIds: normalizedIds }
+}
+
 /**
  * Recherche les extraits pertinents dans le corpus indexé (RAG).
  * @param {string} query La question posée par l'utilisateur
- * @param {object} [params] Paramètres additionnels (collection_id, top_k, ...)
+ * @param {object} [params] Paramètres additionnels
+ *   (`collectionIds`, `method`, `limit`, `metadata_filters`, ...)
  */
-export async function searchAlbert(query, params = {}) {
-  const res = await fetch(`${PROXY_URL}/v1/search`, {
+export async function searchAlbert (query, params = {}) {
+  const { rest, collectionIds } = resolveCollectionIds(params)
+  const body = { query, ...rest }
+
+  if (collectionIds.length > 0) {
+    body.collection_ids = collectionIds
+  }
+
+  const res = await proxyFetch('/v1/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, ...params })
+    body: JSON.stringify(body)
   })
 
   if (!res.ok) {
@@ -30,8 +95,8 @@ export async function searchAlbert(query, params = {}) {
  * @param {Array} messages Messages de la conversation
  * @param {object} [options] Options (model, temperature...)
  */
-export async function chatCompletion(messages, options = {}) {
-  const res = await fetch(`${PROXY_URL}/v1/chat/completions`, {
+export async function chatCompletion (messages, options = {}) {
+  const res = await proxyFetch('/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages, ...options })
@@ -43,4 +108,78 @@ export async function chatCompletion(messages, options = {}) {
   }
 
   return res.json()
+}
+
+/**
+ * Envoie un document Markdown à indexer dans une collection Albert.
+ * Le proxy se charge de construire le multipart et d'injecter la clé API.
+ * @param {object} params
+ * @param {string} params.content Contenu Markdown (frontmatter inclus).
+ * @param {string} [params.fileName] Nom du fichier transmis à Albert.
+ * @param {number|string} [params.collectionId] ID de la collection cible.
+ *   Par défaut `VITE_ALBERT_COLLECTION_ID` ; si absent, le proxy utilise
+ *   (et crée au besoin) la collection privée `ALBERT_COLLECTION_NAME`.
+ * @param {object} [params.metadata] Métadonnées scalaires attachées aux chunks.
+ * @param {string} [params.contentType] Type MIME du contenu.
+ * @param {object} [params.options] Options de chunking transmises telles quelles.
+ */
+export async function uploadDocument ({
+  content,
+  fileName = 'document.md',
+  collectionId,
+  metadata,
+  contentType = 'text/markdown',
+  replace = false,
+  ...options
+} = {}) {
+  if (typeof content !== 'string' || content.trim() === '') {
+    throw new Error('Le contenu du document est requis.')
+  }
+
+  const targetCollection = collectionId ?? getDefaultCollectionId()
+  let numericCollectionId = null
+
+  if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
+    numericCollectionId = Number(targetCollection)
+    if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
+      throw new Error('Identifiant de collection Albert invalide.')
+    }
+  }
+
+  const payload = {
+    content,
+    fileName,
+    metadata,
+    contentType,
+    ...options
+  }
+  if (numericCollectionId !== null) {
+    payload.collectionId = numericCollectionId
+  }
+  if (replace) {
+    payload.replace = true
+  }
+
+  const res = await proxyFetch('/v1/documents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || `Erreur indexation (${res.status})`)
+  }
+
+  return res.json()
+}
+
+/**
+ * Réindexe un document déjà présent dans Albert.
+ * L'ancienne version portant le même nom est supprimée après le succès
+ * du nouvel upload, afin d'éviter les doublons.
+ * @param {object} params Mêmes paramètres que `uploadDocument`.
+ */
+export async function reindexDocument (params = {}) {
+  return uploadDocument({ ...params, replace: true })
 }

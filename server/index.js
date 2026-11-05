@@ -10,6 +10,126 @@ const ALBERT_API_URL = process.env.ALBERT_API_URL || 'https://albert.api.etalab.
 const ALBERT_API_KEY = process.env.ALBERT_API_KEY
 const ALBERT_MODEL = process.env.ALBERT_MODEL || 'openweight-medium'
 
+// Collection privée gérée automatiquement par le proxy.
+const ALBERT_COLLECTION_NAME = process.env.ALBERT_COLLECTION_NAME || 'solid-albert-bridge'
+const ALBERT_COLLECTION_DESCRIPTION =
+  process.env.ALBERT_COLLECTION_DESCRIPTION ||
+  'Collection privée du projet Solid-Albert Bridge'
+
+let ensuredCollectionId = null
+let ensureCollectionPromise = null
+
+function getAlbertHeaders () {
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${ALBERT_API_KEY}`
+  }
+}
+
+/**
+ * Liste les IDs des documents Albert portant exactement ce nom.
+ * Utilisé pour remplacer un document lors d'une réindexation.
+ * @param {number|string} collectionId
+ * @param {string} name
+ * @returns {Promise<number[]>}
+ */
+async function findDocumentIdsByName (collectionId, name) {
+  if (!ALBERT_API_KEY) {
+    throw new Error('ALBERT_API_KEY non configurée.')
+  }
+
+  const response = await axios.get(`${ALBERT_API_URL}documents`, {
+    params: {
+      collection_id: collectionId,
+      name,
+      limit: 100
+    },
+    headers: getAlbertHeaders(),
+    timeout: 30000
+  })
+
+  const documents = Array.isArray(response.data)
+    ? response.data
+    : (response.data?.data || [])
+
+  return documents
+    .filter((document) => document.name === name)
+    .map((document) => document.id)
+}
+
+/**
+ * Garantit qu'une collection privée portant ALBERT_COLLECTION_NAME existe.
+ * La recherche et la création sont idempotentes ; le résultat est mis en cache.
+ * @returns {Promise<number>} ID de la collection.
+ */
+async function ensureCollection () {
+  if (ensuredCollectionId) {
+    return ensuredCollectionId
+  }
+  if (ensureCollectionPromise) {
+    return ensureCollectionPromise
+  }
+
+  ensureCollectionPromise = (async () => {
+    if (!ALBERT_API_KEY) {
+      throw new Error('ALBERT_API_KEY non configurée.')
+    }
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${ALBERT_API_KEY}`
+    }
+
+    // 1. Chercher une collection privée existante portant ce nom.
+    const existingResponse = await axios.get(`${ALBERT_API_URL}collections`, {
+      params: {
+        name: ALBERT_COLLECTION_NAME,
+        visibility: 'private',
+        limit: 100
+      },
+      headers,
+      timeout: 30000
+    })
+
+    const collections = existingResponse.data?.data || []
+    const existing = collections.find(
+      (collection) =>
+        collection.name === ALBERT_COLLECTION_NAME &&
+        collection.visibility === 'private'
+    )
+
+    if (existing) {
+      ensuredCollectionId = existing.id
+      return ensuredCollectionId
+    }
+
+    // 2. La créer si elle n'existe pas.
+    const createdResponse = await axios.post(
+      `${ALBERT_API_URL}collections`,
+      {
+        name: ALBERT_COLLECTION_NAME,
+        description: ALBERT_COLLECTION_DESCRIPTION,
+        visibility: 'private'
+      },
+      { headers, timeout: 30000 }
+    )
+
+    const createdId = createdResponse.data?.id
+    if (!createdId) {
+      throw new Error('Réponse Albert invalide : ID de collection absent.')
+    }
+
+    ensuredCollectionId = createdId
+    return ensuredCollectionId
+  })()
+
+  try {
+    return await ensureCollectionPromise
+  } finally {
+    ensureCollectionPromise = null
+  }
+}
+
 // CORS restreint aux URL autorisées
 app.use(cors({
   origin: process.env.ALLOWED_ORIGINS
@@ -17,7 +137,8 @@ app.use(cors({
     : true
 }))
 
-app.use(express.json())
+// Les documents Markdown peuvent dépasser la limite par défaut de 100 ko.
+app.use(express.json({ limit: '5mb' }))
 
 // Middleware de sécurité : la clé API ne doit JAMAIS transiter côté client
 app.use((req, res, next) => {
@@ -31,17 +152,19 @@ app.use((req, res, next) => {
  * Le client envoie uniquement { model, messages }, la clé API est injectée ici.
  */
 app.post('/v1/chat/completions', async (req, res) => {
-  const { model = ALBERT_MODEL, messages } = req.body
+  const { model = ALBERT_MODEL, messages, temperature, max_tokens, top_p } = req.body
 
   if (!Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: 'Le champ "messages" (non vide) est requis.' })
   }
 
+  const payload = { model, messages }
+  if (temperature !== undefined) payload.temperature = temperature
+  if (max_tokens !== undefined) payload.max_tokens = max_tokens
+  if (top_p !== undefined) payload.top_p = top_p
+
   try {
-    const upstream = await axios.post(`${ALBERT_API_URL}chat/completions`, {
-      model,
-      messages
-    }, {
+    const upstream = await axios.post(`${ALBERT_API_URL}chat/completions`, payload, {
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${ALBERT_API_KEY}`
@@ -65,18 +188,44 @@ app.post('/v1/chat/completions', async (req, res) => {
  * Le client envoie { query, collection_id, ... }, la clé API est injectée ici.
  */
 app.post('/v1/search', async (req, res) => {
-  const { query, collection_id, ...rest } = req.body
+  const { query, collection_id, collection_ids, filters, ...rest } = req.body
 
   if (!query) {
     return res.status(400).json({ error: 'Le champ "query" est requis.' })
   }
 
+  // L'API Albert attend `collection_ids` au niveau racine de la requête.
+  // On accepte aussi l'ancien format `filters.collection_ids`.
+  let rawIds = Array.isArray(collection_ids) ? collection_ids : []
+  if (rawIds.length === 0 && collection_id != null) {
+    rawIds = [collection_id]
+  }
+  if (rawIds.length === 0 && filters && Array.isArray(filters.collection_ids)) {
+    rawIds = filters.collection_ids
+  }
+
+  let collectionIds = rawIds
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0)
+
+  if (collectionIds.length === 0) {
+    // Aucune collection fournie : utiliser la collection privée du projet.
+    try {
+      const collectionId = await ensureCollection()
+      collectionIds = [collectionId]
+    } catch (err) {
+      console.error('Erreur de résolution de la collection Albert :', err.message)
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data)
+      }
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+
+  const payload = { query, ...rest, collection_ids: collectionIds }
+
   try {
-    const upstream = await axios.post(`${ALBERT_API_URL}search`, {
-      query,
-      collection_id,
-      ...rest
-    }, {
+    const upstream = await axios.post(`${ALBERT_API_URL}search`, payload, {
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${ALBERT_API_KEY}`
@@ -95,12 +244,151 @@ app.post('/v1/search', async (req, res) => {
   }
 })
 
+/**
+ * Garantit l'existence de la collection privée du projet et renvoie son ID.
+ * Endpoint idempotent : la collection n'est créée qu'une seule fois.
+ */
+app.get('/v1/collections/ensure', async (_req, res) => {
+  try {
+    const collectionId = await ensureCollection()
+    res.json({
+      id: collectionId,
+      name: ALBERT_COLLECTION_NAME,
+      visibility: 'private'
+    })
+  } catch (err) {
+    console.error('Erreur ensure collection :', err.message)
+    if (err.response) {
+      return res.status(err.response.status).json(err.response.data)
+    }
+    res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+  }
+})
+
+/**
+ * Proxy sécurisé vers /v1/documents d'Albert (indexation RAG).
+ * Le client envoie du JSON { content, fileName, collectionId, metadata } ;
+ * le proxy construit le multipart attendu par Albert et injecte la clé API.
+ */
+app.post('/v1/documents', async (req, res) => {
+  const {
+    content,
+    fileName = 'document.md',
+    collectionId,
+    collection_id,
+    metadata,
+    contentType = 'text/markdown',
+    replace = false,
+    ...options
+  } = req.body || {}
+
+  if (typeof content !== 'string' || content.trim() === '') {
+    return res.status(400).json({ error: 'Le champ "content" (non vide) est requis.' })
+  }
+
+  let targetCollection = collectionId ?? collection_id
+  if (!targetCollection) {
+    try {
+      targetCollection = await ensureCollection()
+    } catch (err) {
+      console.error('Erreur de résolution de la collection Albert :', err.message)
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data)
+      }
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+
+  // Réindexation : on note les anciennes versions portant le même nom.
+  // Elles ne seront supprimées qu'après le succès du nouvel upload.
+  const shouldReplace = replace === true || replace === 'true'
+  let previousDocumentIds = []
+
+  if (shouldReplace) {
+    try {
+      previousDocumentIds = await findDocumentIdsByName(targetCollection, fileName)
+    } catch (err) {
+      console.error('Erreur de recherche des documents à remplacer :', err.message)
+      if (err.response) {
+        return res.status(err.response.status).json(err.response.data)
+      }
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    }
+  }
+
+  try {
+    const form = new FormData()
+    form.append('file', new Blob([content], { type: contentType }), fileName)
+    form.append('collection_id', String(targetCollection))
+
+    if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+      form.append('metadata', JSON.stringify(metadata))
+    }
+
+    // Transmet les options de chunking éventuelles (chunk_size, etc.)
+    Object.entries(options).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && typeof value !== 'object') {
+        form.append(key, String(value))
+      }
+    })
+
+    const upstream = await axios.post(`${ALBERT_API_URL}documents`, form, {
+      headers: {
+        'Authorization': `Bearer ${ALBERT_API_KEY}`
+      },
+      timeout: 60000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity
+    })
+
+    // Le nouvel upload a réussi : on peut supprimer les anciennes versions.
+    const replacedDocumentIds = []
+    const failedDeletions = []
+
+    for (const documentId of previousDocumentIds) {
+      try {
+        await axios.delete(`${ALBERT_API_URL}documents/${documentId}`, {
+          headers: getAlbertHeaders(),
+          timeout: 30000
+        })
+        replacedDocumentIds.push(documentId)
+      } catch (deleteError) {
+        console.error(
+          `Erreur suppression document Albert ${documentId} :`,
+          deleteError.message
+        )
+        failedDeletions.push(documentId)
+      }
+    }
+
+    const responseBody = {
+      ...upstream.data,
+      replaced_document_ids: replacedDocumentIds
+    }
+    if (failedDeletions.length > 0) {
+      responseBody.failed_deletions = failedDeletions
+    }
+
+    res.status(upstream.status).json(responseBody)
+  } catch (err) {
+    console.error('Erreur proxy documents :', err.message)
+    if (err.response) {
+      res.status(err.response.status).json(err.response.data)
+    } else {
+      res.status(502).json({ error: 'Impossible de joindre l\'API Albert' })
+    }
+  }
+})
+
 // Endpoint de contrôle de santé
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
 })
 
 if (require.main === module) {
+  if (!ALBERT_API_KEY) {
+    console.warn('⚠️  ALBERT_API_KEY non définie : les appels à Albert échoueront.')
+  }
   app.listen(PORT, () => {
     console.log(`⚡ Proxy Albert démarré sur http://localhost:${PORT}`)
   })

@@ -8,33 +8,33 @@ export default createStore({
     loading: false
   },
   mutations: {
-    SET_USER(state, user) {
+    SET_USER (state, user) {
       state.user = user
     },
-    SET_SOLID_SESSION(state, session) {
+    SET_SOLID_SESSION (state, session) {
       state.solidSession = session
     },
-    SET_NEEDS(state, needs) {
+    SET_NEEDS (state, needs) {
       state.needs = needs
     },
-    ADD_NEED(state, need) {
+    ADD_NEED (state, need) {
       state.needs.push(need)
     },
-    DELETE_NEED(state, needId) {
+    DELETE_NEED (state, needId) {
       state.needs = state.needs.filter(need => need.id !== needId)
     },
-    TOGGLE_SHARE(state, needId) {
+    TOGGLE_SHARE (state, needId) {
       const need = state.needs.find(n => n.id === needId)
       if (need) {
         need.shared = !need.shared
       }
     },
-    SET_LOADING(state, loading) {
+    SET_LOADING (state, loading) {
       state.loading = loading
     }
   },
   actions: {
-    async login({ commit }, session) {
+    async login ({ commit }, session) {
       commit('SET_SOLID_SESSION', session)
       const webId = session?.webId || session?.info?.webId
       // L'utilisateur provient de la session/des infos fournies par la vue
@@ -44,11 +44,11 @@ export default createStore({
         name: session?.name || webId || 'Utilisateur connecté'
       })
     },
-    logout({ commit }) {
+    logout ({ commit }) {
       commit('SET_SOLID_SESSION', null)
       commit('SET_USER', null)
     },
-    async loadNeeds({ commit }) {
+    async loadNeeds ({ commit }) {
       commit('SET_LOADING', true)
       try {
         // Simulate API call
@@ -67,19 +67,19 @@ export default createStore({
         commit('SET_LOADING', false)
       }
     },
-    async addNeed({ commit, state }, need) {
+    async addNeed ({ commit, state }, need) {
       const newNeed = { ...need }
       commit('ADD_NEED', newNeed)
       // Save to localStorage in a real app
       localStorage.setItem('userNeeds', JSON.stringify(state.needs))
       return newNeed
     },
-    async deleteNeed({ commit, state }, needId) {
+    async deleteNeed ({ commit, state }, needId) {
       commit('DELETE_NEED', needId)
       // Update localStorage in a real app
       localStorage.setItem('userNeeds', JSON.stringify(state.needs))
     },
-    async toggleShare({ commit, state }, need) {
+    async toggleShare ({ commit, state }, need) {
       commit('TOGGLE_SHARE', need.id)
       // Update localStorage in a real app
       localStorage.setItem('userNeeds', JSON.stringify(state.needs))

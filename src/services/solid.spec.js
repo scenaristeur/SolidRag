@@ -1,0 +1,133 @@
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  getSolidDataset: vi.fn(),
+  getThing: vi.fn(),
+  getUrlAll: vi.fn(),
+  getContainedResourceUrlAll: vi.fn()
+}))
+
+vi.mock('@inrupt/solid-client', () => ({
+  getSolidDataset: mocks.getSolidDataset,
+  getThing: mocks.getThing,
+  getUrlAll: mocks.getUrlAll,
+  getContainedResourceUrlAll: mocks.getContainedResourceUrlAll,
+  getFile: vi.fn(),
+  saveFileInContainer: vi.fn(),
+  isContainer: vi.fn(),
+  getSourceUrl: vi.fn()
+}))
+
+vi.mock('@inrupt/solid-client-authn-browser', () => ({
+  Session: class {
+    constructor () {
+      this.info = {
+        isLoggedIn: true,
+        webId: 'https://pod.example/profile/card#me'
+      }
+      this.fetch = vi.fn()
+    }
+  }
+}))
+
+let getPodRoot
+let discoverOidcIssuer
+let listContainer
+
+beforeAll(async () => {
+  // Force le mode réel : le module lit cette variable au chargement.
+  vi.stubEnv('VITE_SOLID_MOCK', '')
+  const solid = await import('./solid')
+  getPodRoot = solid.getPodRoot
+  discoverOidcIssuer = solid.discoverOidcIssuer
+  listContainer = solid.listContainer
+})
+
+afterAll(() => {
+  vi.unstubAllEnvs()
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.getSolidDataset.mockResolvedValue({})
+  mocks.getThing.mockReturnValue({ url: 'thing' })
+})
+
+describe('lecture du profil Solid (API v4)', () => {
+  it('lit pim:storage avec getUrlAll et normalise le slash final', async () => {
+    mocks.getUrlAll.mockImplementation((thing, predicate) => {
+      if (predicate === 'http://www.w3.org/ns/solid/terms#storage') return []
+      if (predicate === 'http://www.w3.org/ns/pim/space#storage') return ['https://pod.example']
+      return []
+    })
+
+    await expect(getPodRoot()).resolves.toBe('https://pod.example/')
+    expect(mocks.getThing).toHaveBeenCalledWith(
+      {},
+      'https://pod.example/profile/card#me'
+    )
+  })
+
+  it('privilégie solid:storage quand il est présent', async () => {
+    mocks.getUrlAll.mockImplementation((thing, predicate) => {
+      if (predicate === 'http://www.w3.org/ns/solid/terms#storage') {
+        return ['https://solid.example/']
+      }
+      return []
+    })
+
+    await expect(getPodRoot()).resolves.toBe('https://solid.example/')
+  })
+
+  it('signale un profil sans WebID', async () => {
+    mocks.getThing.mockReturnValue(null)
+
+    await expect(getPodRoot()).rejects.toThrow(/WebID introuvable/)
+  })
+
+  it('découvre l’issuer OIDC depuis le profil', async () => {
+    mocks.getUrlAll.mockImplementation((thing, predicate) => {
+      if (predicate === 'http://www.w3.org/ns/solid/terms#oidcIssuer') {
+        return ['https://issuer.example/']
+      }
+      return []
+    })
+
+    await expect(
+      discoverOidcIssuer('https://pod.example/profile/card#me')
+    ).resolves.toBe('https://issuer.example/')
+  })
+
+  it('retombe sur l’origine du WebID si l’issuer est absent', async () => {
+    mocks.getUrlAll.mockReturnValue([])
+
+    await expect(
+      discoverOidcIssuer('https://pod.example/profile/card#me')
+    ).resolves.toBe('https://pod.example')
+  })
+
+  it('liste les enfants sans les re-fetcher et détecte les conteneurs par le slash', async () => {
+    mocks.getSolidDataset.mockResolvedValue({})
+    mocks.getContainedResourceUrlAll.mockReturnValue([
+      'https://pod.example/public/',
+      'https://pod.example/public/document.md'
+    ])
+
+    const items = await listContainer('https://pod.example/public/')
+
+    expect(items).toEqual([
+      {
+        name: 'public',
+        url: 'https://pod.example/public/',
+        isContainer: true
+      },
+      {
+        name: 'document.md',
+        url: 'https://pod.example/public/document.md',
+        isContainer: false
+      }
+    ])
+    // Un seul appel réseau : le conteneur lui-même, pas ses enfants.
+    expect(mocks.getSolidDataset).toHaveBeenCalledTimes(1)
+  })
+})

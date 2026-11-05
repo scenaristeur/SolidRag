@@ -1,41 +1,40 @@
 <template>
   <div class="chat-view">
     <h2>Chat RAG avec Albert</h2>
-    
+
     <div class="chat-container">
       <div class="chat-messages" ref="messagesContainer">
-        <div 
-          v-for="message in messages" 
-          :key="message.id" 
+        <div
+          v-for="message in messages"
+          :key="message.id"
           class="message"
           :class="{ 'user-message': message.role === 'user', 'assistant-message': message.role === 'assistant' }"
         >
           <div class="message-header">
             <strong>{{ message.role === 'user' ? 'Vous' : 'Assistant' }}</strong>
           </div>
-          <div class="message-content">
-            {{ message.content }}
-          </div>
+          <div class="message-content" v-html="renderMarkdown(message.content)"></div>
         </div>
-        
+
         <div v-if="loading" class="message assistant-message">
           <div class="message-content">
             <span class="typing-indicator">Tapez...</span>
           </div>
         </div>
       </div>
-      
+
       <div class="chat-input">
         <form @submit.prevent="sendMessage">
           <div class="input-group">
-            <input 
-              v-model="userInput" 
-              type="text" 
+            <input
+              ref="inputField"
+              v-model="userInput"
+              type="text"
               placeholder="Posez votre question..."
               :disabled="loading"
             />
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               :disabled="loading || !userInput.trim()"
               class="btn btn-primary"
             >
@@ -45,11 +44,11 @@
         </form>
       </div>
     </div>
-    
+
     <div class="chat-info">
       <h3>Comment ça marche ?</h3>
       <p>
-        Cette fonctionnalité utilise Albert RAG pour rechercher des informations 
+        Cette fonctionnalité utilise Albert RAG pour rechercher des informations
         dans vos documents publiés sur Solid et vous fournir des réponses pertinentes.
       </p>
       <ul>
@@ -63,10 +62,11 @@
 
 <script>
 import { searchAlbert, chatCompletion } from '../services/albert'
+import { renderMarkdown } from '../utils/markdown'
 
 export default {
   name: 'ChatView',
-  data() {
+  data () {
     return {
       userInput: '',
       messages: [
@@ -79,54 +79,98 @@ export default {
       loading: false
     }
   },
-  mounted() {
+  mounted () {
     // Scroll vers le bas quand les messages changent
     this.$nextTick(() => {
       this.scrollToBottom()
+      this.focusInput()
     })
   },
-  updated() {
+  updated () {
     this.scrollToBottom()
   },
   methods: {
-    scrollToBottom() {
+    renderMarkdown (content) {
+      return renderMarkdown(content)
+    },
+
+    focusInput () {
+      this.$nextTick(() => {
+        this.$refs.inputField?.focus()
+      })
+    },
+
+    scrollToBottom () {
       const container = this.$refs.messagesContainer
       if (container) {
         container.scrollTop = container.scrollHeight
       }
     },
-    
-    async sendMessage() {
+
+    async sendMessage () {
       if (!this.userInput.trim() || this.loading) return
-      
+
       // Ajouter le message utilisateur
       const userMessage = {
         id: Date.now(),
         role: 'user',
         content: this.userInput
       }
-      
+
       this.messages.push(userMessage)
       this.userInput = ''
       this.loading = true
-      
+
       try {
-        // 1. Récupération des extraits pertinents dans le corpus (RAG)
+        // 1. Récupération des extraits pertinents dans la collection du projet
         let context = ''
+        let sources = []
         try {
           const searchResult = await searchAlbert(userMessage.content)
-          const chunks = searchResult?.data ?? []
-          if (chunks.length > 0) {
-            context = chunks.map(c => c.chunk?.content ?? '').filter(Boolean).join('\n\n')
-          }
+          const results = searchResult?.data ?? []
+          const chunks = results
+            .map((result) => result.chunk || result)
+            .filter((chunk) => chunk && chunk.content)
+
+          sources = [...new Set(
+            chunks
+              .map((chunk) => chunk.metadata?.uri)
+              .filter(Boolean)
+          )]
+
+          context = chunks
+            .map((chunk, index) => {
+              const uri = chunk.metadata?.uri || 'URI inconnue'
+              return `[Extrait ${index + 1} — source : ${uri}]\n${chunk.content}`
+            })
+            .join('\n\n---\n\n')
         } catch (searchError) {
           console.warn('Recherche RAG indisponible, poursuite sans contexte :', searchError.message)
         }
-        
-        // 2. Appel au proxy pour la génération avec le contexte
+
+        // 2. Prompt strictement limité aux extraits de la collection
         const systemPrompt = context
-          ? `Tu es un assistant. Réponds en te basant uniquement sur ce contexte :\n\n${context}`
-          : 'Tu es un assistant. Tu réponds de manière concise et précise.'
+          ? [
+              'Tu es un assistant documentaire strict.',
+              'Réponds uniquement à partir des extraits fournis ci-dessous.',
+              'N\'utilise aucune connaissance externe et n\'élargis pas le sujet.',
+              'Si les extraits mentionnent le sujet mais ne répondent que partiellement, cite la phrase exacte pertinente et indique que les détails demandés ne sont pas présents.',
+              'Formule une réponse concise mais complète, en citant la phrase exacte pertinente.',
+              'Si les extraits ne contiennent aucune information pertinente, réponds exactement :',
+              '« Je ne trouve pas cette information dans les documents indexés. »',
+              'N\'ajoute pas d\'informations générales, d\'anecdotes, de contexte historique, de compléments ou de propositions de services.',
+              'Ne recopie pas les en-têtes « Extrait » ni les URI dans le corps de la réponse.',
+              'Lorsque tu cites un document, termine par un lien Markdown vers son URI de source.',
+              '',
+              'Extraits :',
+              context
+            ].join('\n')
+          : [
+              'Tu es un assistant documentaire strict.',
+              'Aucun extrait pertinent n\'a été trouvé dans les documents indexés.',
+              'Réponds exactement : « Je ne trouve pas cette information dans les documents indexés. »',
+              'N\'utilise aucune connaissance externe et ne propose pas d\'informations générales.'
+            ].join('\n')
 
         const chatMessages = this.messages.map(m => ({
           role: m.role,
@@ -138,17 +182,28 @@ export default {
             { role: 'system', content: systemPrompt },
             ...chatMessages
           ],
-          { model: 'openweight-medium' }
+          { model: 'openweight-medium', temperature: 0 }
         )
-        
-        const assistantContent = data?.choices?.[0]?.message?.content || 'Aucune réponse.'
-        
+
+        let assistantContent = data?.choices?.[0]?.message?.content || 'Aucune réponse.'
+
+        // 3. Garantir un lien source si le modèle n'en a cité aucun
+        const notFound = assistantContent.includes(
+          'Je ne trouve pas cette information dans les documents indexés'
+        )
+        const hasCitedSource = sources.some((uri) => assistantContent.includes(uri))
+
+        if (!notFound && !hasCitedSource && sources.length > 0) {
+          assistantContent += '\n\n**Sources :**\n' +
+            sources.map((uri) => `- [${uri}](${uri})`).join('\n')
+        }
+
         const assistantMessage = {
           id: Date.now() + 1,
           role: 'assistant',
           content: assistantContent
         }
-        
+
         this.messages.push(assistantMessage)
       } catch (error) {
         const errorMessage = {
@@ -159,6 +214,7 @@ export default {
         this.messages.push(errorMessage)
       } finally {
         this.loading = false
+        this.focusInput()
       }
     }
   }
@@ -203,6 +259,23 @@ export default {
   padding: 0.75rem;
   border-radius: 8px;
   background: #e9ecef;
+  overflow-wrap: anywhere;
+}
+
+.message-content :deep(a) {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.message-content :deep(a:hover) {
+  text-decoration-thickness: 2px;
+}
+
+.message-content :deep(code) {
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.08);
+  font-family: monospace;
 }
 
 .user-message {

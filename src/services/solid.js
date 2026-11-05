@@ -1,9 +1,10 @@
 import {
   getContainedResourceUrlAll,
   getSolidDataset,
+  getThing,
+  getUrlAll,
   getFile,
   saveFileInContainer,
-  isContainer,
   getSourceUrl
 } from '@inrupt/solid-client'
 import { Session } from '@inrupt/solid-client-authn-browser'
@@ -53,8 +54,13 @@ const mockState = {
   webId: MOCK_WEB_ID
 }
 
-function isMockLoggedIn() {
-  return IS_MOCK && mockState.loggedIn
+/**
+ * Indique si le service Solid tourne en mode simulé.
+ * Utile aux vues pour adapter les pré-requis (ex. WebID facultatif).
+ * @returns {boolean}
+ */
+export function isMockMode () {
+  return IS_MOCK
 }
 
 /**
@@ -66,7 +72,7 @@ function isMockLoggedIn() {
  *
  * @returns {{ isLoggedIn: boolean, webId: string|undefined }}
  */
-export function getSessionInfo() {
+export function getSessionInfo () {
   if (IS_MOCK) {
     return {
       isLoggedIn: mockState.loggedIn,
@@ -81,16 +87,19 @@ export function getSessionInfo() {
  * @param {string} webId - URI du WebID.
  * @returns {Promise<string>} URL de l'issuer OIDC.
  */
-export async function discoverOidcIssuer(webId) {
+export async function discoverOidcIssuer (webId) {
   if (IS_MOCK) {
     return 'https://localhost:3000'
   }
   try {
     const profile = await getSolidDataset(webId, { fetch: session.fetch })
-    const issuerUrl = profile
-      .getAll(webId, NS_SOLID + 'oidcIssuer')
-      .map((term) => term.value)
-      .find(Boolean)
+    const profileThing = getThing(profile, webId)
+
+    if (!profileThing) {
+      throw new Error('WebID introuvable dans le document de profil.')
+    }
+
+    const issuerUrl = getUrlAll(profileThing, NS_SOLID + 'oidcIssuer')[0]
 
     if (!issuerUrl) {
       throw new Error('Aucun oidcIssuer déclaré dans le WebID fourni.')
@@ -114,7 +123,7 @@ export async function discoverOidcIssuer(webId) {
  * @param {string} redirectUrl - URL de retour après authentification.
  * @param {string} clientName - Nom affiché lors du consentement.
  */
-export async function loginToPod(webId, redirectUrl, clientName = 'Solid-Albert Bridge') {
+export async function loginToPod (webId, redirectUrl, clientName = 'Solid-Albert Bridge') {
   // En mode mock : simule une session connectée sans réseau ni redirection.
   // NB : on ne tente PAS d'affecter session.info (lecture seule), on met à jour
   // uniquement notre mockState, source de vérité lue via getSessionInfo().
@@ -141,7 +150,7 @@ export async function loginToPod(webId, redirectUrl, clientName = 'Solid-Albert 
  * Appelle handleIncomingRedirect (à faire sur la page de retour OIDC).
  * @param {string} url - URL courante (window.location.href par défaut).
  */
-export async function handleRedirect(url = window.location.href) {
+export async function handleRedirect (url = window.location.href) {
   if (IS_MOCK) {
     return getSessionInfo()
   }
@@ -153,7 +162,7 @@ export async function handleRedirect(url = window.location.href) {
  * Restaure silencieusement une session déjà active (au chargement de l'app).
  * En mode mock, ne fait aucun appel réseau.
  */
-export async function restorePreviousSession() {
+export async function restorePreviousSession () {
   if (IS_MOCK) {
     return getSessionInfo()
   }
@@ -164,7 +173,7 @@ export async function restorePreviousSession() {
 /**
  * Déconnecte l'utilisateur de sa session Solid.
  */
-export async function logoutFromPod() {
+export async function logoutFromPod () {
   if (IS_MOCK) {
     mockState.loggedIn = false
     return getSessionInfo()
@@ -176,7 +185,7 @@ export async function logoutFromPod() {
  * Récupère l'URL racine du Pod de l'utilisateur connecté.
  * @returns {Promise<string>} URL du conteneur racine du Pod.
  */
-export async function getPodRoot() {
+export async function getPodRoot () {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error('Aucun WebID : êtes-vous connecté ?')
@@ -188,24 +197,24 @@ export async function getPodRoot() {
     throw new Error('Aucun WebID : êtes-vous connecté ?')
   }
   const profile = await getSolidDataset(webId, { fetch: session.fetch })
+  const profileThing = getThing(profile, webId)
+
+  if (!profileThing) {
+    throw new Error('WebID introuvable dans le document de profil.')
+  }
+
   // Le stockage du Pod peut être déclaré avec solid:storage ou pim:storage
   // selon le serveur Solid utilisé.
-  let podRoot = profile
-    .getAll(webId, NS_SOLID + 'storage')
-    .map((term) => term.value)
-    .find(Boolean)
+  let podRoot = getUrlAll(profileThing, NS_SOLID + 'storage')[0]
 
   if (!podRoot) {
-    podRoot = profile
-      .getAll(webId, NS_PIM_SPACE + 'storage')
-      .map((term) => term.value)
-      .find(Boolean)
+    podRoot = getUrlAll(profileThing, NS_PIM_SPACE + 'storage')[0]
   }
 
   if (!podRoot) {
     throw new Error('Aucun stockage (storage) déclaré dans le WebID.')
   }
-  return podRoot
+  return podRoot.endsWith('/') ? podRoot : `${podRoot}/`
 }
 
 /**
@@ -213,7 +222,7 @@ export async function getPodRoot() {
  * @param {string} containerUrl - URL du conteneur à lister.
  * @returns {Promise<{name:string, url:string, isContainer:boolean}[]>}
  */
-export async function listContainer(containerUrl) {
+export async function listContainer (containerUrl) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error('Non connecté')
@@ -226,24 +235,14 @@ export async function listContainer(containerUrl) {
   const dataset = await getSolidDataset(containerUrl, { fetch: session.fetch })
   const urls = getContainedResourceUrlAll(dataset)
 
-  const items = await Promise.all(
-    urls.map(async (url) => {
-      let isDir = false
-      try {
-        const child = await getSolidDataset(url, { fetch: session.fetch })
-        isDir = isContainer(child)
-      } catch {
-        isDir = false
-      }
-      return {
-        name: decodeURIComponent(url.split('/').filter(Boolean).pop() || url),
-        url,
-        isContainer: isDir
-      }
-    })
-  )
-
-  return items
+  // Dans Solid, une ressource conteneur se termine toujours par « / ».
+  // On évite ainsi de re-fetcher chaque enfant en RDF : les fichiers
+  // Markdown/texte ne sont pas convertibles en Turtle et renverraient 501.
+  return urls.map((url) => ({
+    name: decodeURIComponent(url.split('/').filter(Boolean).pop() || url),
+    url,
+    isContainer: url.endsWith('/')
+  }))
 }
 
 /**
@@ -251,7 +250,7 @@ export async function listContainer(containerUrl) {
  * @param {string} fileUrl - URL du fichier.
  * @returns {Promise<string>} contenu texte.
  */
-export async function readFileInPod(fileUrl) {
+export async function readFileInPod (fileUrl) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error('Non connecté')
@@ -272,7 +271,7 @@ export async function readFileInPod(fileUrl) {
  * @param {string} contentType - Type MIME (défaut text/plain).
  * @returns {Promise<string>} URL du fichier créé.
  */
-export async function writeFileToPod(containerUrl, filename, content, contentType = 'text/plain;charset=utf-8') {
+export async function writeFileToPod (containerUrl, filename, content, contentType = 'text/plain;charset=utf-8') {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error('Non connecté')
@@ -292,6 +291,45 @@ export async function writeFileToPod(containerUrl, filename, content, contentTyp
   return getSourceUrl(saved)
 }
 
+/**
+ * Écrit (crée ou remplace) un fichier à une URL précise du Pod.
+ * Contrairement à `writeFileToPod`, l'URL finale est connue à l'avance :
+ * c'est indispensable pour inscrire l'URI du document dans son frontmatter.
+ * @param {string} fileUrl - URL complète de la ressource à écrire.
+ * @param {string} content - Contenu texte du fichier.
+ * @param {string} contentType - Type MIME (défaut text/plain).
+ * @returns {Promise<string>} URL du fichier écrit.
+ */
+export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plain;charset=utf-8') {
+  if (IS_MOCK) {
+    if (!mockState.loggedIn) {
+      throw new Error('Non connecté')
+    }
+    const containerUrl = fileUrl.slice(0, fileUrl.lastIndexOf('/') + 1)
+    const name = decodeURIComponent(fileUrl.slice(fileUrl.lastIndexOf('/') + 1))
+    if (!MOCK_FILES[containerUrl]) MOCK_FILES[containerUrl] = []
+    const existing = MOCK_FILES[containerUrl].find((file) => file.url === fileUrl)
+    if (existing) {
+      existing.name = name
+    } else {
+      MOCK_FILES[containerUrl].push({ url: fileUrl, name, isContainer: false })
+    }
+    return fileUrl
+  }
+
+  const response = await session.fetch(fileUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: content
+  })
+
+  if (!response.ok) {
+    throw new Error(`Écriture impossible (${response.status} ${response.statusText})`)
+  }
+
+  return fileUrl
+}
+
 export default {
   session,
   discoverOidcIssuer,
@@ -300,8 +338,10 @@ export default {
   restorePreviousSession,
   logoutFromPod,
   getSessionInfo,
+  isMockMode,
   getPodRoot,
   listContainer,
   readFileInPod,
-  writeFileToPod
+  writeFileToPod,
+  writeFileAtUrl
 }

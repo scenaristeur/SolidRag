@@ -36,15 +36,20 @@ export default defineConfig({
       // (pas de redirection OIDC vers un provider externe, tests déterministes).
       // Le port 3105 est dédié aux tests pour ne pas entrer en conflit avec
       // le serveur de développement de l'utilisateur (port 3000).
-      command: 'NO_PROXY=localhost,127.0.0.1,::1 VITE_SOLID_MOCK=1 npm run dev -- --port 3105 --strictPort',
+      // On neutralise la configuration Albert réelle pour que les tests
+      // n'indexent aucun document dans la vraie collection du projet.
+      // Le proxy de test utilise un port dédié (8788) pour ne jamais
+      // réutiliser un proxy de développement lancé avec la vraie clé.
+      command: 'NO_PROXY=localhost,127.0.0.1,::1 VITE_SOLID_MOCK=1 VITE_ALBERT_COLLECTION_ID= VITE_ALBERT_PROXY_URL=http://localhost:8788 npm run dev -- --port 3105 --strictPort',
       url: 'http://localhost:3105',
       reuseExistingServer: false,
       timeout: 120000
     },
     {
-      command: 'npm run dev:proxy',
-      url: 'http://localhost:8787/health',
-      reuseExistingServer: !process.env.CI,
+      // Clé vide : dotenv ne l'écrase pas, le proxy reste hors ligne côté Albert.
+      command: 'PORT=8788 ALBERT_API_KEY= npm run dev:proxy',
+      url: 'http://localhost:8788/health',
+      reuseExistingServer: false,
       timeout: 120000
     }
   ]

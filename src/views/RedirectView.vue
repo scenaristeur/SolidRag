@@ -12,10 +12,10 @@ import { mapActions } from 'vuex'
 
 export default {
   name: 'RedirectView',
-  data() {
+  data () {
     return { error: '' }
   },
-  async mounted() {
+  async mounted () {
     try {
       const info = await handleRedirect()
       if (info.isLoggedIn && info.webId) {

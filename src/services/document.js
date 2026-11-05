@@ -1,0 +1,145 @@
+import yaml from 'js-yaml'
+
+/**
+ * Utilitaires de sérialisation / désérialisation des documents publiés.
+ *
+ * Un document est un fichier Markdown composé :
+ *  - d'un frontmatter YAML-LD (métadonnées du document) ;
+ *  - d'un corps Markdown.
+ *
+ * Le frontmatter reprend les métadonnées demandées par le backlog :
+ * URI du document, WebID de l'auteur, date, document parent et forks.
+ */
+
+export const DOCUMENT_CONTEXT = 'https://www.w3.org/ns/activitystreams'
+
+const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
+
+/**
+ * Construit l'objet de métadonnées YAML-LD d'un document.
+ * @param {object} params
+ * @param {string} params.uri URI canonique du document sur le Pod.
+ * @param {string} params.title Titre du document.
+ * @param {string} params.author WebID de l'auteur.
+ * @param {string} [params.date] Date ISO 8601 (par défaut : maintenant).
+ * @param {string|null} [params.parentUri] URI du document parent (fork).
+ * @param {string[]} [params.forkUris] URI des forks descendants.
+ * @returns {object}
+ */
+export function buildDocumentFrontmatter ({
+  uri,
+  title,
+  author,
+  date = new Date().toISOString(),
+  parentUri = null,
+  forkUris = []
+}) {
+  return {
+    '@context': DOCUMENT_CONTEXT,
+    type: 'Document',
+    uri,
+    name: title,
+    author,
+    date,
+    parentUri,
+    forkUris
+  }
+}
+
+/**
+ * Sérialise un document Markdown avec son frontmatter YAML-LD.
+ * @param {object} params
+ * @param {string} params.uri URI canonique du document.
+ * @param {string} params.title Titre du document.
+ * @param {string} params.body Corps Markdown.
+ * @param {string} params.author WebID de l'auteur.
+ * @param {string} [params.date] Date ISO 8601.
+ * @param {string|null} [params.parentUri] URI du parent.
+ * @param {string[]} [params.forkUris] URI des forks.
+ * @returns {string} Document Markdown complet.
+ */
+export function buildDocumentMarkdown ({
+  uri,
+  title,
+  body,
+  author,
+  date = new Date().toISOString(),
+  parentUri = null,
+  forkUris = []
+}) {
+  const frontmatter = buildDocumentFrontmatter({
+    uri,
+    title,
+    author,
+    date,
+    parentUri,
+    forkUris
+  })
+  const yamlText = yaml.dump(frontmatter, {
+    lineWidth: -1,
+    noRefs: true,
+    sortKeys: false
+  })
+  return `---\n${yamlText}---\n\n${body}\n`
+}
+
+/**
+ * Sépare le frontmatter YAML-LD du corps Markdown.
+ * @param {string} markdown Document Markdown complet.
+ * @returns {{ frontmatter: object, body: string }}
+ */
+export function parseDocumentMarkdown (markdown) {
+  const source = typeof markdown === 'string' ? markdown : ''
+  const match = source.match(FRONTMATTER_RE)
+
+  if (!match) {
+    return { frontmatter: {}, body: source }
+  }
+
+  let frontmatter = {}
+  try {
+    frontmatter = yaml.load(match[1]) || {}
+  } catch (error) {
+    throw new Error(`Frontmatter YAML-LD invalide : ${error.message}`)
+  }
+
+  return {
+    frontmatter,
+    body: match[2].replace(/^\r?\n/, '')
+  }
+}
+
+/**
+ * Prépare les métadonnées scalaires transmises à Albert lors de l'indexation.
+ * L'API Albert n'accepte que des valeurs primitives (chaînes, nombres,
+ * booléens) et limite chaque valeur à 255 caractères.
+ * @param {object} params
+ * @param {string} params.uri URI du document.
+ * @param {string} params.author WebID de l'auteur.
+ * @param {string} [params.date] Date ISO 8601.
+ * @param {string|null} [params.parentUri] URI du parent.
+ * @param {string[]} [params.forkUris] URI des forks.
+ * @returns {object}
+ */
+export function buildDocumentMetadata ({
+  uri,
+  author,
+  date = new Date().toISOString(),
+  parentUri = null,
+  forkUris = []
+}) {
+  const metadata = { uri, author, date }
+
+  if (parentUri) {
+    metadata.parent_uri = parentUri
+  }
+  if (Array.isArray(forkUris) && forkUris.length > 0) {
+    metadata.fork_uris = forkUris.join(',')
+  }
+
+  return Object.fromEntries(
+    Object.entries(metadata)
+      .filter(([, value]) => value !== undefined && value !== null && value !== '')
+      .map(([key, value]) => [key, String(value).slice(0, 255)])
+  )
+}

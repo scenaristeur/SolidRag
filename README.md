@@ -7,8 +7,9 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 ### 1. Gestion de Pod Solid
 - Connexion sécurisée à des Pods décentralisés
 - Navigation dans les conteneurs de documents
-- Création et publication de documents Markdown
-- Support du "fork" de documents
+- Création et publication de documents Markdown avec frontmatter YAML-LD
+- Indexation des documents publiés dans la collection Albert du projet
+- Support du "fork" de documents (métadonnées prévues dans le frontmatter)
 
 ### 2. Recherche Sémantique (RAG)
 - Interface de chat avec Albert RAG
@@ -34,8 +35,10 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 ```
 src/
 ├── assets/              # Ressources statiques (CSS…)
-├── components/          # Composants réutilisables
-├── services/            # Services clients (albert.js → proxy)
+├── services/
+│   ├── albert.js        # Client du proxy Albert (recherche, chat, indexation)
+│   ├── document.js      # Sérialisation Markdown + frontmatter YAML-LD
+│   └── solid.js         # Accès au Pod Solid (session, conteneurs, CRUD)
 ├── views/               # Vues de l'application
 ├── store/               # Gestion d'état Vuex
 ├── router.js            # Configuration du routeur
@@ -53,6 +56,23 @@ La clé API Albert ne doit **jamais** transiter côté client. Le front-end
 appelle uniquement le proxy Express (`server/index.js`) qui injecte la clé
 `ALBERT_API_KEY` (lue depuis `.env`) avant de relayer vers l'API Albert.
 Seules les origines listées dans `ALLOWED_ORIGINS` sont autorisées en CORS.
+
+Le proxy expose trois routes :
+
+| Route | Rôle |
+|---|---|
+| `GET /v1/collections/ensure` | Crée si besoin et renvoie la collection privée du projet |
+| `POST /v1/search` | Recherche RAG, filtrée via `collection_ids` |
+| `POST /v1/chat/completions` | Génération de la réponse avec le contexte |
+| `POST /v1/documents` | Indexation d'un document Markdown dans la collection |
+
+Le proxy gère automatiquement une **collection privée** nommée par
+`ALBERT_COLLECTION_NAME` (par défaut `solid-albert-bridge`). Au premier usage,
+il vérifie qu'elle existe et la crée sinon. L'ID est ensuite mis en cache.
+
+`VITE_ALBERT_COLLECTION_ID` reste disponible comme surcharge optionnelle côté
+client. S'il est vide, le proxy résout la collection automatiquement : il
+suffit donc de renseigner `ALBERT_API_KEY` pour que l'indexation fonctionne.
 
 > **Pourquoi `axios` ?** Le proxy utilise `axios` (et non le `fetch` natif de
 > Node) pour ses appels vers l'API Albert. En environnement d'entreprise,
@@ -130,7 +150,8 @@ npm install
 3. Configurez l'environnement (proxy + variables Vite) :
 ```bash
 cp .env.example .env
-# renseignez ALBERT_API_KEY, ALLOWED_ORIGINS, ...
+# renseignez au minimum ALBERT_API_KEY et ALLOWED_ORIGINS
+# la collection privée est créée automatiquement au premier usage
 ```
 
 4. Démarrez le proxy Albert (dans un terminal dédié) :
@@ -146,6 +167,19 @@ npm run dev
 6. Construisez pour la production :
 ```bash
 npm run build
+```
+
+## Tests unitaires (Vitest)
+
+Les services sont couverts par des tests unitaires (sérialisation YAML-LD,
+client Albert) :
+
+```bash
+# Exécution unique (CI)
+npm test
+
+# Mode watch pendant le développement
+npm run test:watch
 ```
 
 ## Tests E2E (Playwright)

@@ -1,0 +1,86 @@
+import { describe, it, expect } from 'vitest'
+import {
+  DOCUMENT_CONTEXT,
+  buildDocumentMarkdown,
+  buildDocumentMetadata,
+  parseDocumentMarkdown
+} from './document'
+
+const documentParams = {
+  uri: 'https://pod.example/documents/note.md',
+  title: 'Titre : "spécial"',
+  body: '# Corps\n\nTexte du document.',
+  author: 'https://pod.example/profile/card#me',
+  date: '2026-01-01T00:00:00.000Z'
+}
+
+describe('documents Markdown + YAML-LD', () => {
+  it('sérialise les métadonnées dans un frontmatter YAML-LD', () => {
+    const markdown = buildDocumentMarkdown(documentParams)
+    const { frontmatter, body } = parseDocumentMarkdown(markdown)
+
+    expect(markdown.startsWith('---\n')).toBe(true)
+    expect(frontmatter).toMatchObject({
+      '@context': DOCUMENT_CONTEXT,
+      type: 'Document',
+      uri: documentParams.uri,
+      name: documentParams.title,
+      author: documentParams.author,
+      date: documentParams.date,
+      parentUri: null,
+      forkUris: []
+    })
+    expect(body.trim()).toBe(documentParams.body)
+  })
+
+  it('conserve les liens de fork dans le frontmatter', () => {
+    const markdown = buildDocumentMarkdown({
+      ...documentParams,
+      parentUri: 'https://pod.example/documents/parent.md',
+      forkUris: ['https://pod.example/documents/fork-1.md']
+    })
+    const { frontmatter } = parseDocumentMarkdown(markdown)
+
+    expect(frontmatter.parentUri).toBe('https://pod.example/documents/parent.md')
+    expect(frontmatter.forkUris).toEqual(['https://pod.example/documents/fork-1.md'])
+  })
+
+  it('retourne le contenu brut quand il n\'y a pas de frontmatter', () => {
+    const { frontmatter, body } = parseDocumentMarkdown('# Simple\n\nSans métadonnées')
+
+    expect(frontmatter).toEqual({})
+    expect(body).toBe('# Simple\n\nSans métadonnées')
+  })
+
+  it('prépare des métadonnées scalaires pour Albert', () => {
+    const metadata = buildDocumentMetadata({
+      uri: documentParams.uri,
+      author: documentParams.author,
+      date: documentParams.date,
+      parentUri: 'https://pod.example/documents/parent.md',
+      forkUris: ['https://pod.example/documents/fork-1.md']
+    })
+
+    expect(metadata).toEqual({
+      uri: documentParams.uri,
+      author: documentParams.author,
+      date: documentParams.date,
+      parent_uri: 'https://pod.example/documents/parent.md',
+      fork_uris: 'https://pod.example/documents/fork-1.md'
+    })
+  })
+
+  it('omet les métadonnées vides', () => {
+    const metadata = buildDocumentMetadata({
+      uri: documentParams.uri,
+      author: documentParams.author,
+      date: documentParams.date
+    })
+
+    expect(metadata).toEqual({
+      uri: documentParams.uri,
+      author: documentParams.author,
+      date: documentParams.date
+    })
+  })
+})

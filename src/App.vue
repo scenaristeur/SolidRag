@@ -9,11 +9,11 @@
         <router-link to="/needs">Mes Besoins</router-link>
       </nav>
     </header>
-    
+
     <main class="app-main">
       <router-view />
     </main>
-    
+
     <footer class="app-footer">
       <p>Application combinant Solid Protocol et Albert RAG</p>
     </footer>
