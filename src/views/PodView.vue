@@ -19,8 +19,18 @@
       
       <div class="actions-section">
         <h3>Actions</h3>
-        <button @click="showCreateForm = true" class="btn btn-primary">Créer un nouveau document</button>
-        <button @click="loadContainers" class="btn btn-secondary">Actualiser les conteneurs</button>
+        <button @click="showCreateForm = true" class="btn btn-primary" :disabled="isLoading">Créer un nouveau document</button>
+        <button @click="loadContainers" class="btn btn-secondary" :disabled="isLoading">Actualiser les conteneurs</button>
+      </div>
+
+      <!-- Erreur de chargement du Pod -->
+      <div v-if="podError" class="pod-error">
+        <h3>Impossible de charger votre Pod</h3>
+        <p>{{ podError }}</p>
+        <p class="hint">
+          Vérifiez que vous êtes bien connecté et que votre Pod est accessible.
+          Cliquez sur « Actualiser les conteneurs » pour réessayer.
+        </p>
       </div>
 
       <!-- Formulaire de création de document -->
@@ -114,7 +124,8 @@ export default {
       selectedContainer: '',
       podRoot: '',
       isLoading: false,
-      loginError: ''
+      loginError: '',
+      podError: ''
     }
   },
   computed: {
@@ -143,6 +154,7 @@ export default {
     async handleLogin() {
       this.isLoading = true
       this.loginError = ''
+      this.podError = ''
       try {
         // WebID configuré côté serveur (.env via VITE_SOLID_WEB_ID), sinon invité à le saisir
         const webId = import.meta.env.VITE_SOLID_WEB_ID
@@ -178,11 +190,13 @@ export default {
       this.resources = []
       this.selectedContainer = ''
       this.podRoot = ''
+      this.podError = ''
       this.showCreateForm = false
     },
 
     async loadContainers() {
       this.isLoading = true
+      this.podError = ''
       try {
         const root = await getPodRoot()
         this.podRoot = root
@@ -194,6 +208,10 @@ export default {
         }
       } catch (error) {
         console.error('Erreur lors du chargement des conteneurs:', error)
+        this.podError =
+          error && error.message
+            ? error.message
+            : 'Impossible de charger le contenu de votre Pod.'
       } finally {
         this.isLoading = false
       }
@@ -214,7 +232,16 @@ export default {
 
     async createDocument() {
       if (!this.newDocument.title || !this.newDocument.content) return
-      if (!this.selectedContainer) {
+      // Détermine le conteneur cible : sélection explicite, sinon premier
+      // conteneur disponible, sinon racine du Pod.
+      let target = this.selectedContainer
+      if (!target && this.containers.length > 0) {
+        target = this.containers[0].url
+      }
+      if (!target && this.podRoot) {
+        target = this.podRoot
+      }
+      if (!target) {
         alert('Sélectionnez d\'abord un conteneur (via "Voir les ressources").')
         return
       }
@@ -223,13 +250,13 @@ export default {
       try {
         const filename = `${this.newDocument.title.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase()}-${Date.now()}.md`
         const savedUrl = await writeFileToPod(
-          this.selectedContainer,
+          target,
           filename,
           this.newDocument.content,
           'text/markdown;charset=utf-8'
         )
         // Relance le listing pour afficher le nouveau fichier
-        await this.loadResources(this.selectedContainer)
+        await this.loadResources(target)
         this.newDocument = { title: '', content: '', shareWithOthers: false }
         this.showCreateForm = false
         alert(`Document créé avec succès :\n${savedUrl}`)
@@ -277,6 +304,21 @@ export default {
   color: #c62828;
   margin-top: 1rem;
   font-weight: bold;
+}
+
+.pod-error {
+  background: #fff3e0;
+  border: 1px solid #ffb74d;
+  border-left: 5px solid #ef6c00;
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1.5rem 0;
+  color: #4e342e;
+}
+
+.pod-error h3 {
+  margin-top: 0;
+  color: #e65100;
 }
 
 .connected-as {

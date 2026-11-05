@@ -17,6 +17,7 @@ import { Session } from '@inrupt/solid-client-authn-browser'
  */
 
 const NS_SOLID = 'http://www.w3.org/ns/solid/terms#'
+const NS_PIM_SPACE = 'http://www.w3.org/ns/pim/space#'
 
 // ============================================================
 // Mode "mock" pour les tests E2E
@@ -187,10 +188,19 @@ export async function getPodRoot() {
     throw new Error('Aucun WebID : êtes-vous connecté ?')
   }
   const profile = await getSolidDataset(webId, { fetch: session.fetch })
-  const podRoot = profile
+  // Le stockage du Pod peut être déclaré avec solid:storage ou pim:storage
+  // selon le serveur Solid utilisé.
+  let podRoot = profile
     .getAll(webId, NS_SOLID + 'storage')
     .map((term) => term.value)
     .find(Boolean)
+
+  if (!podRoot) {
+    podRoot = profile
+      .getAll(webId, NS_PIM_SPACE + 'storage')
+      .map((term) => term.value)
+      .find(Boolean)
+  }
 
   if (!podRoot) {
     throw new Error('Aucun stockage (storage) déclaré dans le WebID.')
