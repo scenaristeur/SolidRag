@@ -1,35 +1,49 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from './views/HomeView.vue'
-import PodView from './views/PodView.vue'
-import ChatView from './views/ChatView.vue'
-import NeedsView from './views/NeedsView.vue'
-import RedirectView from './views/RedirectView.vue'
 
+/**
+ * Les vues sont chargées à la demande (lazy loading) : le bundle initial
+ * reste léger et chaque page n'est téléchargée qu'à sa première visite.
+ */
 const routes = [
   {
     path: '/',
     name: 'Home',
-    component: HomeView
+    component: () => import('./views/HomeView.vue')
   },
   {
     path: '/redirect',
     name: 'Redirect',
-    component: RedirectView
+    component: () => import('./views/RedirectView.vue')
   },
   {
     path: '/pod',
     name: 'Pod',
-    component: PodView
+    component: () => import('./views/PodView.vue')
   },
   {
     path: '/chat',
     name: 'Chat',
-    component: ChatView
+    component: () => import('./views/ChatView.vue')
   },
   {
     path: '/needs',
     name: 'Needs',
-    component: NeedsView
+    component: () => import('./views/NeedsView.vue')
+  },
+  {
+    path: '/inbox',
+    name: 'Inbox',
+    component: () => import('./views/InboxView.vue')
+  },
+  {
+    path: '/index',
+    name: 'Index',
+    component: () => import('./views/IndexView.vue')
+  },
+  {
+    path: '/coherence',
+    name: 'Coherence',
+    component: () => import('./views/CoherenceView.vue')
   }
 ]
 

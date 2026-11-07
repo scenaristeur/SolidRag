@@ -117,13 +117,15 @@ export function buildNeedCollectionMarkdown ({
   const body = needs
     .map((need, index) => {
       const author = need.author || ''
-      const authorName = getWebIdDisplayName(author)
+      const authorName = need.authorName || getWebIdDisplayName(author)
       const authorProfile = getWebIdProfileUrl(author)
 
       return [
         `## Besoin ${index + 1}`,
+        need.id ? `ID : ${need.id}` : '',
         `Auteur : ${authorName}`,
         authorProfile ? `Profil : ${authorProfile}` : '',
+        author ? `WebID : ${author}` : '',
         `Date : ${need.date || ''}`,
         `Besoin : ${need.text}`
       ].filter(Boolean).join('\n')
@@ -131,6 +133,46 @@ export function buildNeedCollectionMarkdown ({
     .join('\n\n')
 
   return `---\n${yamlText}---\n\n${body}\n`
+}
+
+/**
+ * Relit une liste de besoins partagés depuis son document Markdown.
+ * @param {string} markdown
+ * @returns {Array<{id: string|number, text: string, author: string, authorName: string, date: string, shared: boolean}>}
+ */
+export function parseNeedCollectionMarkdown (markdown) {
+  const { frontmatter, body } = parseDocumentMarkdown(markdown)
+  if (frontmatter.type !== 'NeedCollection') return []
+
+  return body
+    .split(/^## Besoin \d+\s*$/m)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      const fields = {}
+      let currentKey = null
+
+      for (const line of block.split(/\r?\n/)) {
+        const match = line.match(/^([A-Za-zÀ-ÿ]+)\s*:\s?(.*)$/)
+        if (match) {
+          currentKey = match[1].toLowerCase()
+          fields[currentKey] = match[2]
+        } else if (currentKey) {
+          fields[currentKey] = `${fields[currentKey]}\n${line}`.trim()
+        }
+      }
+
+      const rawId = (fields.id || '').trim()
+      return {
+        id: /^\d+$/.test(rawId) ? Number(rawId) : rawId,
+        text: (fields.besoin || '').trim(),
+        author: (fields.webid || fields.profil || '').trim(),
+        authorName: (fields.auteur || '').trim(),
+        date: (fields.date || '').trim(),
+        shared: true
+      }
+    })
+    .filter((need) => need.text)
 }
 
 /**

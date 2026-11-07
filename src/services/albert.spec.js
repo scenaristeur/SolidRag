@@ -5,7 +5,10 @@ import {
   uploadDocument,
   reindexDocument,
   unpublishDocument,
-  listDocuments
+  listDocuments,
+  getCollectionId,
+  setCollectionId,
+  resolveCollectionId
 } from './albert'
 
 function jsonResponse (body, { ok = true, status = 200 } = {}) {
@@ -197,5 +200,27 @@ describe('service Albert', () => {
     expect(url).toContain('/v1/documents?')
     expect(url).toContain('collectionId=42')
     expect(url).toContain('limit=10')
+  })
+
+  it('mémorise la collection Albert choisie', () => {
+    localStorage.clear()
+    setCollectionId(123)
+    expect(getCollectionId()).toBe('123')
+
+    setCollectionId('')
+    expect(getCollectionId()).toBe('')
+  })
+
+  it('résout la collection privée via le proxy', async () => {
+    fetch.mockResolvedValue(jsonResponse({
+      id: 42,
+      name: 'solid-albert-bridge',
+      visibility: 'private'
+    }))
+
+    const result = await resolveCollectionId()
+
+    expect(result).toMatchObject({ id: 42, name: 'solid-albert-bridge' })
+    expect(fetch.mock.calls[0][0]).toContain('/v1/collections/ensure')
   })
 })

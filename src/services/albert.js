@@ -3,10 +3,61 @@
  * La clé API ne transite JAMAIS ici : elle est injectée côté serveur.
  */
 
+import i18n from '../i18n'
+
 const PROXY_URL = import.meta.env.VITE_ALBERT_PROXY_URL || 'http://localhost:8787'
+const PROXY_AUTH_TOKEN = import.meta.env.VITE_PROXY_AUTH_TOKEN || ''
+const COLLECTION_STORAGE_KEY = 'solid-albert-collection-id'
+
+function t (key, params = {}) {
+  return i18n.global.t(`errors.${key}`, params)
+}
+
+/**
+ * Collection Albert active : choix mémorisé, sinon variable d'environnement.
+ * @returns {string}
+ */
+export function getCollectionId () {
+  try {
+    const stored = localStorage.getItem(COLLECTION_STORAGE_KEY)
+    if (stored) return stored
+  } catch {
+    // localStorage indisponible : on retombe sur la configuration Vite.
+  }
+  return import.meta.env.VITE_ALBERT_COLLECTION_ID || ''
+}
+
+/**
+ * Mémorise la collection Albert choisie dans l'interface.
+ * @param {string|number} id
+ */
+export function setCollectionId (id) {
+  try {
+    if (id === '' || id === null || id === undefined) {
+      localStorage.removeItem(COLLECTION_STORAGE_KEY)
+    } else {
+      localStorage.setItem(COLLECTION_STORAGE_KEY, String(id))
+    }
+  } catch {
+    // localStorage indisponible : le choix reste en mémoire.
+  }
+}
+
+/**
+ * Demande au proxy de résoudre (ou créer) la collection privée du projet.
+ * @returns {Promise<{ id: number, name: string, visibility: string }>}
+ */
+export async function resolveCollectionId () {
+  const res = await proxyFetch('/v1/collections/ensure', { method: 'GET' })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error || t('searchFailed', { status: res.status }))
+  }
+  return res.json()
+}
 
 function getDefaultCollectionId () {
-  return import.meta.env.VITE_ALBERT_COLLECTION_ID || ''
+  return getCollectionId()
 }
 
 /**
@@ -14,14 +65,21 @@ function getDefaultCollectionId () {
  * Un échec réseau (proxy non démarré) est indistinguable d'un problème CORS
  * côté navigateur : on guide donc l'utilisateur vers la commande à lancer.
  */
-async function proxyFetch (path, options) {
+async function proxyFetch (path, options = {}) {
+  const headers = { ...(options.headers || {}) }
+  if (PROXY_AUTH_TOKEN) {
+    headers['X-Proxy-Token'] = PROXY_AUTH_TOKEN
+  }
+  // Permet au proxy de localiser ses messages d'erreur.
+  headers['Accept-Language'] = i18n.global.locale
+
   try {
-    return await fetch(`${PROXY_URL}${path}`, options)
+    return await fetch(`${PROXY_URL}${path}`, { ...options, headers })
   } catch (error) {
-    throw new Error(
-      `Proxy Albert injoignable sur ${PROXY_URL}. ` +
-      `Vérifiez que « npm run dev:proxy » est démarré. (${error.message})`
-    )
+    throw new Error(t('proxyUnreachable', {
+      url: PROXY_URL,
+      error: error.message
+    }))
   }
 }
 
@@ -84,7 +142,7 @@ export async function searchAlbert (query, params = {}) {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error || `Erreur recherche (${res.status})`)
+    throw new Error(body.error || t('searchFailed', { status: res.status }))
   }
 
   return res.json()
@@ -104,7 +162,7 @@ export async function chatCompletion (messages, options = {}) {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error || `Erreur génération (${res.status})`)
+    throw new Error(body.error || t('generationFailed', { status: res.status }))
   }
 
   return res.json()
@@ -133,7 +191,7 @@ export async function uploadDocument ({
   ...options
 } = {}) {
   if (typeof content !== 'string' || content.trim() === '') {
-    throw new Error('Le contenu du document est requis.')
+    throw new Error(t('contentRequired'))
   }
 
   const targetCollection = collectionId ?? getDefaultCollectionId()
@@ -142,7 +200,7 @@ export async function uploadDocument ({
   if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
     numericCollectionId = Number(targetCollection)
     if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
-      throw new Error('Identifiant de collection Albert invalide.')
+      throw new Error(t('invalidCollection'))
     }
   }
 
@@ -168,7 +226,7 @@ export async function uploadDocument ({
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error || `Erreur indexation (${res.status})`)
+    throw new Error(body.error || t('indexingFailed', { status: res.status }))
   }
 
   return res.json()
@@ -200,7 +258,7 @@ export async function listDocuments ({ collectionId, limit = 100, offset = 0 } =
   if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
     const numericCollectionId = Number(targetCollection)
     if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
-      throw new Error('Identifiant de collection Albert invalide.')
+      throw new Error(t('invalidCollection'))
     }
     params.set('collectionId', String(numericCollectionId))
   }
@@ -213,7 +271,7 @@ export async function listDocuments ({ collectionId, limit = 100, offset = 0 } =
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error || `Erreur liste des documents (${res.status})`)
+    throw new Error(body.error || t('listDocumentsFailed', { status: res.status }))
   }
 
   return res.json()
@@ -228,7 +286,7 @@ export async function listDocuments ({ collectionId, limit = 100, offset = 0 } =
  */
 export async function unpublishDocument ({ fileName, collectionId } = {}) {
   if (!fileName) {
-    throw new Error('Le nom du fichier est requis.')
+    throw new Error(t('fileNameRequired'))
   }
 
   const payload = { fileName }
@@ -237,7 +295,7 @@ export async function unpublishDocument ({ fileName, collectionId } = {}) {
   if (targetCollection !== undefined && targetCollection !== null && targetCollection !== '') {
     const numericCollectionId = Number(targetCollection)
     if (!Number.isInteger(numericCollectionId) || numericCollectionId <= 0) {
-      throw new Error('Identifiant de collection Albert invalide.')
+      throw new Error(t('invalidCollection'))
     }
     payload.collectionId = numericCollectionId
   }
@@ -250,7 +308,7 @@ export async function unpublishDocument ({ fileName, collectionId } = {}) {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error || `Erreur dépublipostage (${res.status})`)
+    throw new Error(body.error || t('unpublishFailed', { status: res.status }))
   }
 
   return res.json()

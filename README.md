@@ -6,29 +6,82 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 
 ### 1. Gestion de Pod Solid
 - Connexion sécurisée à des Pods décentralisés
-- Navigation dans les conteneurs de documents
+- Navigateur **mobile-first** : lignes tactiles, bouton flottant, menus d'actions en bottom sheet
+- Navigation dans les conteneurs de documents, avec fil d'Ariane et sous-conteneurs
+- Création de dossiers et déplacement vers n'importe quel dossier (sélecteur de dossier)
+- Presse-papiers **Couper / Copier / Coller** (copier = créer un fork)
+- Déplacement avec réindexation Albert automatique ou signalement explicite si l'index doit être mis à jour
+- Filtrage, tri et affichage des métadonnées (date de modification, taille)
+- Formulaires de création / modification / fork / déplacement en modales
 - Création et publication de documents Markdown avec frontmatter YAML-LD
 - Modification d'un document et réindexation automatique
 - Fork d'un document avec mise à jour des URI parent/descendants
 - Dépublication (retrait d'Albert sans supprimer le fichier du Pod)
 - Suppression d'un document du Pod et de la collection Albert
 - Indexation et réindexation des documents dans la collection Albert du projet
+- Upload de fichiers binaires (images, PDF, audio, vidéo)
+- Aperçu intégré des images, PDF, audio et vidéo
+- Partage ciblé d'une ressource avec un WebID (WAC/ACP)
+- Visualiseur de document intégré (Markdown rendu, lien vers la source)
+- Notifications non bloquantes et confirmations accessibles
 
 ### 2. Recherche Sémantique (RAG)
 - Interface de chat avec Albert RAG
+- Interface bilingue FR/EN avec sélecteur de langue persistant
 - Recherche sémantique/hybride/lexicale dans les documents publiés
 - Réglages de pertinence : mode direct ou étendu, nombre de documents
 - Filtres par auteur, URI ou date
 - Génération de réponses synthétiques avec sources cliquables
+- Panneau de sources repliable sous chaque réponse
+- Clic sur une source ou un lien cité : ouverture du document dans le visualiseur intégré
+- Sources filtrées : seuls les documents réellement cités sont affichés
+- Remplacement automatique des références « Document N » par le titre réel
+- Réponse dans la langue de la question (français ou anglais)
+- Suggestions de contacts à partir du besoin actif
+- Affichage systématique des documents trouvés (titre + lien)
+- Règles de grounding pour éviter les connaissances externes
 - Indicateur de progression pendant la recherche et la génération
 
 ### 3. Gestion des Besoins Utilisateurs
 - Expression des besoins en mots simples
-- Persistance des besoins dans `needs.json` sur le Pod
-- Publication des besoins partagés dans `public/needs.json`
-- Indexation des besoins partagés dans Albert via `shared-needs.md`
+- Besoins personnels conservés localement dans le navigateur
+- Liste unique des besoins partagés dans `public/needs.md`
+- Indexation du même contenu Markdown dans Albert via `shared-needs.md`
 - Utilisation d'un besoin actif pour orienter la recherche RAG
 - Suppression et retrait du partage des besoins
+
+### 4. Réseau d'échanges entre utilisateurs
+- Découverte de l'inbox Solid depuis le WebID (`solid:inbox` / `ldp:inbox`)
+- Envoi de messages Markdown dans l'inbox d'un autre utilisateur
+- Page **Messages** pour lire les messages reçus
+- Bouton **Contacter** sur les besoins partagés
+- Bouton **Contacter** sur les documents trouvés dans le chat
+- Lien vers la ressource concernée dans le formulaire de contact et les messages
+- Réponse à un message depuis l'inbox
+- Fils de discussion dans la page Messages
+- Badge de messages non lus dans la navigation
+- Rafraîchissement automatique de l'inbox et notification des nouveaux messages
+- Auteurs reliés à leur profil Solid
+
+### 5. État de l'index Albert
+- Page **Index** : liste des fichiers indexables du dossier public du Pod
+- Statut par fichier : à jour, obsolète, non indexé, vide, à vérifier
+- Comparaison de la date de modification du Pod et de la date d'indexation Albert (la taille Albert n'est pas comparable)
+- Seuls les fichiers du dossier public sont affichés
+- Réindexation individuelle ou complète du dossier public
+- Progression de la réindexation et résumé des succès / échecs
+
+### 6. Personnalisation
+- Interface bilingue FR/EN avec sélecteur de langue persistant
+- Mode clair / sombre avec préférence système et mémorisation
+- Sélection de la collection Albert depuis le chat (résolution automatique ou saisie de l'ID)
+
+### 7. Cohérence du Pod
+- Page **Cohérence** : analyse des ressources texte du Pod
+- Détection des doublons exacts, contenus proches et noms identiques
+- Suggestions de fusion, renommage, déplacement ou archivage
+- Aucune action automatique : l'utilisateur garde le contrôle
+- Aperçu du contenu de chaque ressource signalée
 
 ## Architecture
 
@@ -44,9 +97,18 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 ```
 src/
 ├── assets/              # Ressources statiques (CSS…)
+├── components/          # Composants réutilisables (toasts, dialogues, visualiseur…)
+├── i18n/                # Messages FR/EN et configuration vue-i18n
 ├── services/
 │   ├── albert.js        # Client du proxy Albert (recherche, chat, indexation)
+│   ├── coherence.js     # Analyse de cohérence et suggestions de réorganisation
+│   ├── confirm.js       # Modale de confirmation globale
 │   ├── document.js      # Sérialisation Markdown + frontmatter YAML-LD
+│   ├── inbox.js         # Découverte d'inbox, envoi et lecture de messages
+│   ├── inboxState.js    # Badge et suivi des messages non lus
+│   ├── notifications.js # File de notifications (toasts)
+│   ├── sharing.js       # Partage ciblé WAC/ACP
+│   ├── suggestions.js   # Suggestions de contacts à partir des besoins
 │   └── solid.js         # Accès au Pod Solid (session, conteneurs, CRUD)
 ├── views/               # Vues de l'application
 ├── store/               # Gestion d'état Vuex
@@ -64,9 +126,19 @@ server/
 La clé API Albert ne doit **jamais** transiter côté client. Le front-end
 appelle uniquement le proxy Express (`server/index.js`) qui injecte la clé
 `ALBERT_API_KEY` (lue depuis `.env`) avant de relayer vers l'API Albert.
-Seules les origines listées dans `ALLOWED_ORIGINS` sont autorisées en CORS.
+Seules les origines listées dans `ALLOWED_ORIGINS` sont autorisées en CORS ;
+une origine inconnue reçoit une réponse `403`.
 
-Le proxy expose trois routes :
+Le proxy applique également :
+
+- une limitation de débit par IP (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`) ;
+- les en-têtes de sécurité Helmet ;
+- un jeton optionnel `PROXY_AUTH_TOKEN` / `VITE_PROXY_AUTH_TOKEN` (filtre
+  simple, pas un secret fort puisque le jeton est visible côté front) ;
+- un arrêt au démarrage en production si `ALBERT_API_KEY` est absente ;
+- `TRUST_PROXY=1` si le proxy est derrière un reverse proxy.
+
+Le proxy expose les routes suivantes :
 
 | Route | Rôle |
 |---|---|
@@ -93,27 +165,33 @@ suffit donc de renseigner `ALBERT_API_KEY` pour que l'indexation fonctionne.
 
 ## Besoins utilisateurs et Pod
 
-Les besoins personnels sont enregistrés dans un fichier JSON-LD à la racine
-du Pod :
+Les besoins personnels sont conservés localement dans le navigateur
+(`localStorage`) et ne sont pas publiés sur le Pod.
+
+Les besoins partagés sont écrits dans un unique fichier Markdown public :
 
 ```text
-<racine-du-pod>/needs.json
+<racine-du-pod>/public/needs.md
 ```
 
-Les besoins marqués comme partagés sont également publiés dans :
+Ce même contenu Markdown est indexé dans la collection Albert sous le nom
+`shared-needs.md`. Il n'y a donc pas de fichier JSON de besoins : une seule
+liste Markdown sert à la fois de source Pod et de contenu indexé. Ce document
+permet au chat de retrouver les besoins partagés, y compris depuis le compte
+d'un autre utilisateur. L'indexation Albert peut être différée de quelques
+secondes après le partage.
 
-```text
-<racine-du-pod>/public/needs.json
-```
+L'ancien fichier `public/needs.json` est migré automatiquement vers
+`public/needs.md`, puis supprimé.
 
-Ils sont également regroupés dans un document Markdown `shared-needs.md` indexé
-dans la collection Albert. Ce document permet au chat de retrouver les besoins
-partagés, y compris depuis le compte d'un autre utilisateur. L'indexation
-Albert peut être différée de quelques secondes après le partage.
+Le bouton **« Synchroniser les besoins partagés »** réécrit
+`public/needs.md` et réindexe exactement le même contenu dans Albert, puis
+affiche le nombre de besoins synchronisés et l'horodatage. En cas d'échec de
+l'indexation Albert, un message d'erreur est affiché et la synchronisation
+peut être relancée.
 
 Le conteneur `public/` est créé automatiquement s'il n'existe pas. Le fichier
-public est accessible en lecture aux autres utilisateurs du Web ; le fichier
-personnel reste privé.
+public est accessible en lecture aux autres utilisateurs du Web.
 
 > Limite actuelle : la découverte automatique des besoins publiés par les
 > autres utilisateurs (annuaire de Pods) n'est pas encore implémentée. La
@@ -229,6 +307,21 @@ npm test
 npm run test:watch
 ```
 
+## Tests d'intégration du proxy
+
+Le proxy Express est testé avec le lanceur natif de Node (`node --test`) :
+santé, jeton, CORS, validation des payloads et limitation de débit.
+
+```bash
+npm run test:proxy
+```
+
+Pour lancer l'ensemble des tests automatisés (hors E2E) :
+
+```bash
+npm run test:all
+```
+
 ## Tests E2E (Playwright)
 
 Les tests d'interface utilisateur sont écrits avec [Playwright](https://playwright.dev).
@@ -255,10 +348,127 @@ npm run test:e2e:headed
 Le rapport HTML des résultats est généré dans `playwright-report/` et consultable
 avec `npx playwright show-report`.
 
+## Intégration continue
+
+Le workflow GitHub Actions `.github/workflows/ci.yml` exécute :
+
+- `npm run lint` ;
+- `npm test` (Vitest) ;
+- `npm run test:proxy` (intégration du proxy) ;
+- `npm run build` ;
+- `npx playwright test` avec publication du rapport en artefact.
+
+## Déploiement en production
+
+### 1. Construire le front
+
+```bash
+npm ci
+npm run build
+```
+
+Le dossier `dist/` contient l'application statique, le manifest PWA et le
+service worker. Servez-le avec un serveur HTTP quelconque (nginx, Caddy…),
+en redirigeant les routes inconnues vers `index.html` (SPA).
+
+### 2. Configurer le proxy
+
+Variables minimales :
+
+```bash
+NODE_ENV=production
+ALBERT_API_KEY=...
+ALLOWED_ORIGINS=https://votre-domaine.example
+ALBERT_COLLECTION_NAME=solid-albert-bridge
+```
+
+Recommandations :
+
+- placez le proxy derrière HTTPS et un reverse proxy authentifié ;
+- définissez `TRUST_PROXY=1` si un reverse proxy transmet `X-Forwarded-For` ;
+- ajustez `RATE_LIMIT_MAX` selon l'usage ;
+- activez éventuellement `PROXY_AUTH_TOKEN` / `VITE_PROXY_AUTH_TOKEN` (filtre
+  simple, pas un secret fort) ;
+- en production, le proxy refuse de démarrer sans `ALBERT_API_KEY`.
+
+### 3. Exemple nginx
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name votre-domaine.example;
+
+  root /var/www/solid-albert-bridge/dist;
+  index index.html;
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  location /v1/ {
+    proxy_pass http://127.0.0.1:8787;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+```
+
+Le front doit alors pointer vers ce proxy via `VITE_ALBERT_PROXY_URL`
+(par exemple `https://votre-domaine.example`), puis être reconstruit.
+
+## PWA
+
+L'application est installable :
+
+- manifest en français (`lang: fr`) ;
+- icônes `pwa-192x192.png`, `pwa-512x512.png` et
+  `pwa-maskable-512x512.png` ;
+- `favicon.ico`, `icon.svg` et `apple-touch-icon.png` ;
+- service worker Workbox généré au build ;
+- fallback SPA `navigateFallback: '/index.html'` pour les routes de
+  l'application en mode hors ligne.
+
+Le build de production copie ces ressources dans `dist/` et génère
+`manifest.webmanifest` et `sw.js`.
+
+## Accessibilité et UX
+
+- Lien d'évitement « Aller au contenu principal ».
+- Navigation principale avec état actif (`aria-current` via le routeur).
+- Notifications non bloquantes (`role="status"` / `role="alert"`) à la place
+  des `alert()` natifs.
+- Confirmation destructive dans une modale `role="alertdialog"`, focus placé
+  sur « Annuler » par défaut.
+- Visualiseur de document `role="dialog"` : focus initial, fermeture par
+  `Échap`, clic sur l'arrière-plan ou bouton dédié.
+- Fil d'Ariane `nav aria-label="Fil d'Ariane"` pour la navigation multi-niveaux.
+- Libellés explicites sur les champs de formulaire et le champ de question du chat.
+- Mise en page responsive (navigation, cartes de besoins, réglages du chat).
+
+## Internationalisation
+
+L'interface est disponible en **français** et en **anglais** :
+
+- messages centralisés dans `src/i18n/messages.js` ;
+- configuration `vue-i18n` dans `src/i18n/index.js` ;
+- sélecteur de langue dans l'en-tête ;
+- choix mémorisé dans `localStorage` (`solid-locale`) ;
+- détection de la langue du navigateur au premier chargement (anglais si la
+  langue commence par `en`, français sinon) ;
+- dates et heures formatées avec `Intl` dans la langue active ;
+- attribut `lang` du document mis à jour automatiquement ;
+- description, titre et manifest PWA localisés (`manifest.fr.webmanifest`,
+  `manifest.en.webmanifest`) ;
+- messages d'erreur des services et du proxy localisés (`Accept-Language`).
+
+Le chat possède en plus sa propre détection de langue : il répond dans la
+langue de la question, indépendamment de la langue de l'interface.
+
 ## Développement Agile
 
 Le projet suit une approche Agile avec :
-- **Backlog de développement** : Liste des fonctionnalités à implémenter
+- **Backlog de développement** : voir [`BACKLOG.md`](./BACKLOG.md)
 - **Sprints** : Développement par itérations
 - **Tests automatisés** : Validation continue
 - **Révision et rétrospective** : Amélioration continue

@@ -1,110 +1,110 @@
-import { ensureContainer, getPodRoot, readFileInPod, writeFileAtUrl } from './solid'
-import { buildNeedCollectionMarkdown } from './document'
+import {
+  deleteFileInPod,
+  ensureContainer,
+  getPodRoot,
+  readFileInPod,
+  writeFileAtUrl
+} from './solid'
+import {
+  buildNeedCollectionMarkdown,
+  parseNeedCollectionMarkdown
+} from './document'
 import { reindexDocument, unpublishDocument } from './albert'
 
-const NEEDS_FILENAME = 'needs.json'
 const SHARED_CONTAINER = 'public/'
-const SHARED_FILENAME = 'needs.json'
-const SHARED_NEEDS_ALBERT_FILENAME = 'shared-needs.md'
+export const SHARED_MARKDOWN_FILENAME = 'needs.md'
+export const LEGACY_SHARED_JSON_FILENAME = 'needs.json'
+export const SHARED_NEEDS_ALBERT_FILENAME = 'shared-needs.md'
 
 function podBase (podRoot) {
   return podRoot.endsWith('/') ? podRoot : `${podRoot}/`
 }
 
-function buildPayload (needs) {
-  return {
-    '@context': 'https://www.w3.org/ns/activitystreams',
-    type: 'NeedCollection',
-    updated: new Date().toISOString(),
-    needs
-  }
-}
-
 /**
- * Charge les besoins personnels depuis le fichier `needs.json` du Pod.
- * Retourne une liste vide si le fichier n'existe pas encore.
- * @returns {Promise<Array>}
+ * Charge les besoins partagés depuis l'unique fichier Markdown public.
+ * Migre automatiquement l'ancien fichier public/needs.json s'il existe.
+ * @returns {Promise<{ needs: Array, source: 'markdown'|'legacy'|'none' }>}
  */
-export async function loadNeedsFromPod () {
+export async function loadSharedNeedsFromPod () {
   const podRoot = await getPodRoot()
-  const url = `${podBase(podRoot)}${NEEDS_FILENAME}`
+  const base = podBase(podRoot)
+  const markdownUrl = `${base}${SHARED_CONTAINER}${SHARED_MARKDOWN_FILENAME}`
 
   try {
-    const content = await readFileInPod(url)
-    const data = JSON.parse(content)
-    return Array.isArray(data?.needs) ? data.needs : []
-  } catch (error) {
-    // Fichier absent, illisible ou JSON invalide : on repart d'une liste vide.
-    return []
+    const content = await readFileInPod(markdownUrl)
+    return {
+      needs: parseNeedCollectionMarkdown(content),
+      source: 'markdown'
+    }
+  } catch {
+    // Migration depuis l'ancien fichier public/needs.json.
+    try {
+      const legacyUrl = `${base}${SHARED_CONTAINER}${LEGACY_SHARED_JSON_FILENAME}`
+      const legacyContent = await readFileInPod(legacyUrl)
+      const legacy = JSON.parse(legacyContent)
+      return {
+        needs: Array.isArray(legacy?.needs) ? legacy.needs : [],
+        source: 'legacy'
+      }
+    } catch {
+      return { needs: [], source: 'none' }
+    }
   }
 }
 
 /**
- * Enregistre les besoins personnels sur le Pod.
- * @param {Array} needs
- * @returns {Promise<string>} URL du fichier écrit.
- */
-export async function saveNeedsToPod (needs) {
-  const podRoot = await getPodRoot()
-  const url = `${podBase(podRoot)}${NEEDS_FILENAME}`
-  const payload = buildPayload(needs)
-
-  await writeFileAtUrl(
-    url,
-    JSON.stringify(payload, null, 2),
-    'application/ld+json;charset=utf-8'
-  )
-
-  return url
-}
-
-/**
- * Retourne l'URL du fichier public des besoins partagés.
+ * Retourne l'URL du fichier Markdown des besoins partagés.
  * @returns {Promise<string>}
  */
 export async function getSharedNeedsUrl () {
   const podRoot = await getPodRoot()
-  return `${podBase(podRoot)}${SHARED_CONTAINER}${SHARED_FILENAME}`
+  return `${podBase(podRoot)}${SHARED_CONTAINER}${SHARED_MARKDOWN_FILENAME}`
 }
 
 /**
- * Publie les besoins partagés dans un fichier public du Pod.
- * Le conteneur `public/` est créé si nécessaire.
+ * Écrit la liste des besoins partagés dans un unique fichier Markdown.
+ * Le contenu retourné est exactement celui qui doit être indexé dans Albert.
  * @param {Array} sharedNeeds
- * @returns {Promise<string>} URL du fichier public écrit.
+ * @returns {Promise<{ url: string, markdown: string }>}
  */
 export async function saveSharedNeedsToPod (sharedNeeds) {
   const podRoot = await getPodRoot()
   const containerUrl = `${podBase(podRoot)}${SHARED_CONTAINER}`
   await ensureContainer(containerUrl)
 
-  const url = `${containerUrl}${SHARED_FILENAME}`
-  const payload = buildPayload(sharedNeeds)
+  const url = `${containerUrl}${SHARED_MARKDOWN_FILENAME}`
+  const markdown = buildNeedCollectionMarkdown({
+    uri: url,
+    needs: sharedNeeds
+  })
 
-  await writeFileAtUrl(
-    url,
-    JSON.stringify(payload, null, 2),
-    'application/ld+json;charset=utf-8'
-  )
+  await writeFileAtUrl(url, markdown, 'text/markdown;charset=utf-8')
 
-  return url
+  // Supprime l'ancien fichier JSON public après migration.
+  try {
+    await deleteFileInPod(`${containerUrl}${LEGACY_SHARED_JSON_FILENAME}`)
+  } catch {
+    // Fichier absent : rien à faire.
+  }
+
+  return { url, markdown }
 }
 
 /**
- * Indexe (ou met à jour) le document regroupant les besoins partagés
- * dans la collection Albert. S'il n'y a plus de besoins partagés,
- * le document est retiré de la collection.
+ * Indexe exactement le même contenu Markdown dans Albert.
+ * S'il n'y a plus de besoins partagés, le document est retiré.
  * @param {Array} sharedNeeds
- * @param {string} uri URI publique du fichier des besoins.
+ * @param {string} uri URI publique du fichier Markdown.
+ * @param {string} [markdown] Contenu Markdown déjà écrit sur le Pod.
  * @returns {Promise<object|null>}
  */
-export async function syncSharedNeedsToAlbert (sharedNeeds, uri) {
+export async function syncSharedNeedsToAlbert (sharedNeeds, uri, markdown) {
   if (!Array.isArray(sharedNeeds) || sharedNeeds.length === 0) {
     await unpublishDocument({ fileName: SHARED_NEEDS_ALBERT_FILENAME })
     return null
   }
 
-  const markdown = buildNeedCollectionMarkdown({
+  const content = markdown || buildNeedCollectionMarkdown({
     uri,
     needs: sharedNeeds
   })
@@ -119,7 +119,7 @@ export async function syncSharedNeedsToAlbert (sharedNeeds, uri) {
   }
 
   return reindexDocument({
-    content: markdown,
+    content,
     fileName: SHARED_NEEDS_ALBERT_FILENAME,
     metadata
   })

@@ -4,7 +4,9 @@ const mocks = vi.hoisted(() => ({
   getSolidDataset: vi.fn(),
   getThing: vi.fn(),
   getUrlAll: vi.fn(),
-  getContainedResourceUrlAll: vi.fn()
+  getContainedResourceUrlAll: vi.fn(),
+  getDatetime: vi.fn(),
+  getInteger: vi.fn()
 }))
 
 vi.mock('@inrupt/solid-client', () => ({
@@ -12,6 +14,8 @@ vi.mock('@inrupt/solid-client', () => ({
   getThing: mocks.getThing,
   getUrlAll: mocks.getUrlAll,
   getContainedResourceUrlAll: mocks.getContainedResourceUrlAll,
+  getDatetime: mocks.getDatetime,
+  getInteger: mocks.getInteger,
   getFile: vi.fn(),
   saveFileInContainer: vi.fn(),
   isContainer: vi.fn(),
@@ -33,6 +37,7 @@ vi.mock('@inrupt/solid-client-authn-browser', () => ({
 let getPodRoot
 let discoverOidcIssuer
 let listContainer
+let session
 
 beforeAll(async () => {
   // Force le mode réel : le module lit cette variable au chargement.
@@ -41,6 +46,7 @@ beforeAll(async () => {
   getPodRoot = solid.getPodRoot
   discoverOidcIssuer = solid.discoverOidcIssuer
   listContainer = solid.listContainer
+  session = solid.session
 })
 
 afterAll(() => {
@@ -51,6 +57,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.getSolidDataset.mockResolvedValue({})
   mocks.getThing.mockReturnValue({ url: 'thing' })
+  mocks.getDatetime.mockReturnValue(null)
+  mocks.getInteger.mockReturnValue(null)
 })
 
 describe('lecture du profil Solid (API v4)', () => {
@@ -119,15 +127,35 @@ describe('lecture du profil Solid (API v4)', () => {
       {
         name: 'public',
         url: 'https://pod.example/public/',
-        isContainer: true
+        isContainer: true,
+        modified: '',
+        size: null
       },
       {
         name: 'document.md',
         url: 'https://pod.example/public/document.md',
-        isContainer: false
+        isContainer: false,
+        modified: '',
+        size: null
       }
     ])
     // Un seul appel réseau : le conteneur lui-même, pas ses enfants.
     expect(mocks.getSolidDataset).toHaveBeenCalledTimes(1)
+  })
+
+  it('force une lecture réseau sans cache HTTP', async () => {
+    mocks.getContainedResourceUrlAll.mockReturnValue([])
+
+    await listContainer('https://pod.example/public/')
+
+    const options = mocks.getSolidDataset.mock.calls[0][1]
+    expect(typeof options.fetch).toBe('function')
+
+    await options.fetch('https://pod.example/public/')
+
+    expect(session.fetch).toHaveBeenCalledWith(
+      'https://pod.example/public/',
+      { cache: 'no-store' }
+    )
   })
 })

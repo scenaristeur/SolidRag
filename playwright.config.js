@@ -18,6 +18,7 @@ export default defineConfig({
 
   use: {
     baseURL: 'http://localhost:3105',
+    locale: 'fr-FR',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure'
   },
@@ -47,7 +48,7 @@ export default defineConfig({
     },
     {
       // Clé vide : dotenv ne l'écrase pas, le proxy reste hors ligne côté Albert.
-      command: 'PORT=8788 ALBERT_API_KEY= npm run dev:proxy',
+      command: 'PORT=8788 ALBERT_API_KEY= ALLOWED_ORIGINS=http://localhost:3105 RATE_LIMIT_MAX=1000 npm run dev:proxy',
       url: 'http://localhost:8788/health',
       reuseExistingServer: false,
       timeout: 120000

@@ -1,33 +1,29 @@
 <template>
   <div class="home">
-    <h2>Bienvenue sur Solid-Albert Bridge</h2>
-    <p>
-      Cette application combine les technologies Solid Protocol et Albert RAG
-      pour vous permettre de publier vos documents sur des Pods décentralisés
-      et de les interroger via une recherche sémantique.
-    </p>
+    <h2>{{ $t('home.title') }}</h2>
+    <p>{{ $t('home.intro') }}</p>
 
     <div class="features">
       <div class="feature-card">
-        <h3>✨ Publier sur Solid</h3>
-        <p>Stockez vos documents dans des Pods personnels décentralisés</p>
+        <h3>{{ $t('home.features.publishTitle') }}</h3>
+        <p>{{ $t('home.features.publishText') }}</p>
       </div>
 
       <div class="feature-card">
-        <h3>🔍 Recherche Sémantique</h3>
-        <p>Utilisez Albert RAG pour trouver des informations pertinentes</p>
+        <h3>{{ $t('home.features.searchTitle') }}</h3>
+        <p>{{ $t('home.features.searchText') }}</p>
       </div>
 
       <div class="feature-card">
-        <h3>🗣️ Vos Besoins</h3>
-        <p>Exprimez vos besoins en vos propres mots et partagez-les</p>
+        <h3>{{ $t('home.features.needsTitle') }}</h3>
+        <p>{{ $t('home.features.needsText') }}</p>
       </div>
     </div>
 
     <div class="cta-section">
-      <router-link to="/pod" class="btn btn-primary">Accéder à mon Pod</router-link>
-      <router-link to="/chat" class="btn btn-secondary">Commencer le chat RAG</router-link>
-      <router-link to="/needs" class="btn btn-outline">Mes besoins</router-link>
+      <router-link to="/pod" class="btn btn-primary">{{ $t('home.cta.pod') }}</router-link>
+      <router-link to="/chat" class="btn btn-secondary">{{ $t('home.cta.chat') }}</router-link>
+      <router-link to="/needs" class="btn btn-outline">{{ $t('home.cta.needs') }}</router-link>
     </div>
   </div>
 </template>

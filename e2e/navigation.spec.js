@@ -48,4 +48,48 @@ test.describe('Navigation et page d\'accueil', () => {
     await page.goto('/')
     await expect(page.getByText('Application combinant Solid Protocol et Albert RAG')).toBeVisible()
   })
+
+  test('bascule le thème clair/sombre et mémorise le choix', async ({ page }) => {
+    await page.goto('/')
+
+    const html = page.locator('html')
+    const initial = await html.getAttribute('data-theme')
+    expect(['light', 'dark']).toContain(initial)
+
+    await page.getByRole('button', { name: 'Changer de thème' }).click()
+
+    const expected = initial === 'dark' ? 'light' : 'dark'
+    await expect(html).toHaveAttribute('data-theme', expected)
+
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', expected)
+  })
+
+  test('bascule l\'interface en anglais et mémorise le choix', async ({ page }) => {
+    await page.goto('/')
+
+    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+
+    await page.getByLabel('Langue').selectOption('en')
+
+    await expect(page.getByRole('heading', { level: 2, name: /Welcome to Solid-Albert Bridge/ })).toBeVisible()
+    const nav = page.locator('header nav')
+    await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'My Pod', exact: true })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('meta[name="description"]'))
+      .toHaveAttribute('content', /Publish documents on Solid/)
+    await expect(page.locator('link[rel="manifest"]'))
+      .toHaveAttribute('href', '/manifest.en.webmanifest')
+
+    // Le choix est conservé après rechargement
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 2, name: /Welcome to Solid-Albert Bridge/ })).toBeVisible()
+
+    // Retour au français pour les autres tests / usages
+    await page.getByLabel('Language').selectOption('fr')
+    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.locator('link[rel="manifest"]'))
+      .toHaveAttribute('href', '/manifest.fr.webmanifest')
+  })
 })

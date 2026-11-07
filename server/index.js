@@ -2,6 +2,8 @@ require('dotenv').config()
 const express = require('express')
 const cors = require('cors')
 const axios = require('axios')
+const helmet = require('helmet')
+const rateLimit = require('express-rate-limit')
 
 const app = express()
 const PORT = process.env.PORT || 8787
@@ -9,6 +11,54 @@ const PORT = process.env.PORT || 8787
 const ALBERT_API_URL = process.env.ALBERT_API_URL || 'https://albert.api.etalab.gouv.fr/v1/'
 const ALBERT_API_KEY = process.env.ALBERT_API_KEY
 const ALBERT_MODEL = process.env.ALBERT_MODEL || 'openweight-medium'
+
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : (process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000'])
+
+const PROXY_AUTH_TOKEN = process.env.PROXY_AUTH_TOKEN || ''
+const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS) || 60000
+const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX) || 60
+
+// Messages renvoyés au client, localisés via l'en-tête Accept-Language.
+const PROXY_MESSAGES = {
+  fr: {
+    unauthorized: 'Non autorisé.',
+    originDenied: 'Origine non autorisée.',
+    tooMany: 'Trop de requêtes, réessayez plus tard.',
+    messagesRequired: 'Le champ "messages" (non vide) est requis.',
+    queryRequired: 'Le champ "query" est requis.',
+    contentRequired: 'Le champ "content" (non vide) est requis.',
+    fileNameRequired: 'Le champ "fileName" est requis.',
+    upstreamUnreachable: 'Impossible de joindre l\'API Albert',
+    keyMissing: 'ALBERT_API_KEY non configurée.'
+  },
+  en: {
+    unauthorized: 'Unauthorized.',
+    originDenied: 'Origin not allowed.',
+    tooMany: 'Too many requests, please try again later.',
+    messagesRequired: 'The "messages" field (non-empty) is required.',
+    queryRequired: 'The "query" field is required.',
+    contentRequired: 'The "content" field (non-empty) is required.',
+    fileNameRequired: 'The "fileName" field is required.',
+    upstreamUnreachable: 'Unable to reach the Albert API',
+    keyMissing: 'ALBERT_API_KEY is not configured.'
+  }
+}
+
+function getRequestLanguage (req) {
+  const header = (req.get('Accept-Language') || '').toLowerCase()
+  return header.startsWith('en') ? 'en' : 'fr'
+}
+
+function translate (req, key) {
+  const language = getRequestLanguage(req)
+  return PROXY_MESSAGES[language]?.[key] || PROXY_MESSAGES.fr[key] || key
+}
+
+if (process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1)
+}
 
 // Collection privée gérée automatiquement par le proxy.
 const ALBERT_COLLECTION_NAME = process.env.ALBERT_COLLECTION_NAME || 'solid-albert-bridge'
@@ -130,22 +180,52 @@ async function ensureCollection () {
   }
 }
 
-// CORS restreint aux URL autorisées
-app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
-    : true
+// En-têtes de sécurité (API uniquement, pas de CSP pour du JSON).
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
 }))
+
+// CORS strict : une origine non autorisée est refusée explicitement.
+app.use((req, res, next) => {
+  const origin = req.get('Origin')
+  if (origin && !ALLOWED_ORIGINS.includes(origin)) {
+    return res.status(403).json({ error: translate(req, 'originDenied') })
+  }
+  next()
+})
+
+app.use(cors({
+  origin: ALLOWED_ORIGINS,
+  optionsSuccessStatus: 204
+}))
+
+// Limitation de débit pour éviter l'abus de la clé Albert.
+app.use(rateLimit({
+  windowMs: RATE_LIMIT_WINDOW_MS,
+  max: RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method === 'OPTIONS',
+  handler: (req, res) => {
+    res.status(429).json({ error: translate(req, 'tooMany') })
+  }
+}))
+
+// Jeton optionnel entre le front-end et le proxy.
+// Ce n'est pas un secret fort (il est présent dans le bundle front), mais
+// il limite l'usage casual du proxy par un autre site.
+if (PROXY_AUTH_TOKEN) {
+  app.use((req, res, next) => {
+    if (req.get('X-Proxy-Token') !== PROXY_AUTH_TOKEN) {
+      return res.status(401).json({ error: translate(req, 'unauthorized') })
+    }
+    next()
+  })
+}
 
 // Les documents Markdown peuvent dépasser la limite par défaut de 100 ko.
 app.use(express.json({ limit: '5mb' }))
-
-// Middleware de sécurité : la clé API ne doit JAMAIS transiter côté client
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('X-Frame-Options', 'DENY')
-  next()
-})
 
 /**
  * Proxy sécurisé vers /v1/chat/completions d'Albert
@@ -155,7 +235,7 @@ app.post('/v1/chat/completions', async (req, res) => {
   const { model = ALBERT_MODEL, messages, temperature, max_tokens, top_p } = req.body
 
   if (!Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: 'Le champ "messages" (non vide) est requis.' })
+    return res.status(400).json({ error: translate(req, 'messagesRequired') })
   }
 
   const payload = { model, messages }
@@ -178,7 +258,7 @@ app.post('/v1/chat/completions', async (req, res) => {
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {
-      res.status(502).json({ error: 'Impossible de joindre l\'API Albert' })
+      res.status(502).json({ error: translate(req, 'upstreamUnreachable') })
     }
   }
 })
@@ -191,7 +271,7 @@ app.post('/v1/search', async (req, res) => {
   const { query, collection_id, collection_ids, filters, ...rest } = req.body
 
   if (!query) {
-    return res.status(400).json({ error: 'Le champ "query" est requis.' })
+    return res.status(400).json({ error: translate(req, 'queryRequired') })
   }
 
   // L'API Albert attend `collection_ids` au niveau racine de la requête.
@@ -218,7 +298,7 @@ app.post('/v1/search', async (req, res) => {
       if (err.response) {
         return res.status(err.response.status).json(err.response.data)
       }
-      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 
@@ -239,7 +319,7 @@ app.post('/v1/search', async (req, res) => {
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {
-      res.status(502).json({ error: 'Impossible de joindre l\'API Albert' })
+      res.status(502).json({ error: translate(req, 'upstreamUnreachable') })
     }
   }
 })
@@ -261,7 +341,7 @@ app.get('/v1/collections/ensure', async (_req, res) => {
     if (err.response) {
       return res.status(err.response.status).json(err.response.data)
     }
-    res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+    res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
   }
 })
 
@@ -283,7 +363,7 @@ app.post('/v1/documents', async (req, res) => {
   } = req.body || {}
 
   if (typeof content !== 'string' || content.trim() === '') {
-    return res.status(400).json({ error: 'Le champ "content" (non vide) est requis.' })
+    return res.status(400).json({ error: translate(req, 'contentRequired') })
   }
 
   let targetCollection = collectionId ?? collection_id
@@ -295,7 +375,7 @@ app.post('/v1/documents', async (req, res) => {
       if (err.response) {
         return res.status(err.response.status).json(err.response.data)
       }
-      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 
@@ -312,7 +392,7 @@ app.post('/v1/documents', async (req, res) => {
       if (err.response) {
         return res.status(err.response.status).json(err.response.data)
       }
-      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 
@@ -375,7 +455,7 @@ app.post('/v1/documents', async (req, res) => {
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {
-      res.status(502).json({ error: 'Impossible de joindre l\'API Albert' })
+      res.status(502).json({ error: translate(req, 'upstreamUnreachable') })
     }
   }
 })
@@ -396,7 +476,7 @@ app.get('/v1/documents', async (req, res) => {
       if (err.response) {
         return res.status(err.response.status).json(err.response.data)
       }
-      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 
@@ -417,7 +497,7 @@ app.get('/v1/documents', async (req, res) => {
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {
-      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 })
@@ -430,7 +510,7 @@ app.post('/v1/documents/unpublish', async (req, res) => {
   const { fileName, collectionId, collection_id } = req.body || {}
 
   if (!fileName) {
-    return res.status(400).json({ error: 'Le champ "fileName" est requis.' })
+    return res.status(400).json({ error: translate(req, 'fileNameRequired') })
   }
 
   let targetCollection = collectionId ?? collection_id
@@ -442,7 +522,7 @@ app.post('/v1/documents/unpublish', async (req, res) => {
       if (err.response) {
         return res.status(err.response.status).json(err.response.data)
       }
-      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      return res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 
@@ -476,7 +556,7 @@ app.post('/v1/documents/unpublish', async (req, res) => {
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {
-      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message })
+      res.status(err.message.includes('ALBERT_API_KEY') ? 503 : 502).json({ error: err.message.includes('ALBERT_API_KEY') ? translate(req, 'keyMissing') : err.message })
     }
   }
 })
@@ -488,10 +568,20 @@ app.get('/health', (_req, res) => {
 
 if (require.main === module) {
   if (!ALBERT_API_KEY) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('ALBERT_API_KEY manquante : arrêt du proxy.')
+      process.exit(1)
+    }
     console.warn('⚠️  ALBERT_API_KEY non définie : les appels à Albert échoueront.')
   }
+
+  if (ALLOWED_ORIGINS.length === 0) {
+    console.warn('⚠️  ALLOWED_ORIGINS vide : toutes les requêtes navigateur seront refusées.')
+  }
+
   app.listen(PORT, () => {
     console.log(`⚡ Proxy Albert démarré sur http://localhost:${PORT}`)
+    console.log(`   Origines autorisées : ${ALLOWED_ORIGINS.join(', ') || '(aucune)'}`)
   })
 }
 

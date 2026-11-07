@@ -1,8 +1,8 @@
 <template>
   <div class="redirect-view">
-    <h2>Connexion en cours…</h2>
+    <h2>{{ $t('redirect.title') }}</h2>
     <p v-if="error" class="error">{{ error }}</p>
-    <p v-else>Finalisation de l'authentification Solid, veuillez patienter.</p>
+    <p v-else>{{ $t('redirect.pending') }}</p>
   </div>
 </template>
 
@@ -22,11 +22,11 @@ export default {
         await this.login({ webId: info.webId })
         this.$router.replace('/pod')
       } else {
-        this.error = 'Authentification annulée ou non reconnue.'
+        this.error = this.$t('redirect.cancelled')
       }
     } catch (e) {
       console.error('Erreur lors du retour d\'authentification :', e)
-      this.error = 'Échec de l\'authentification Solid : ' + (e.message || e)
+      this.error = this.$t('redirect.error', { error: e.message || e })
     }
   },
   methods: {

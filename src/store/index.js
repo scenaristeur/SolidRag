@@ -1,16 +1,21 @@
 import { createStore } from 'vuex'
+import i18n from '../i18n'
 import { getSessionInfo } from '../services/solid'
 import { fetchWebIdDisplayName } from '../services/profile'
 import { getWebIdDisplayName } from '../utils/webid'
 import {
   getSharedNeedsUrl,
-  loadNeedsFromPod,
-  saveNeedsToPod,
+  loadSharedNeedsFromPod,
   saveSharedNeedsToPod,
   syncSharedNeedsToAlbert
 } from '../services/needs'
 
 const ACTIVE_NEED_KEY = 'solid-active-need'
+const PERSONAL_NEEDS_KEY = 'solid-personal-needs'
+
+function t (key, params = {}) {
+  return i18n.global.t(`errors.${key}`, params)
+}
 
 function loadActiveNeed () {
   try {
@@ -18,6 +23,23 @@ function loadActiveNeed () {
     return stored ? JSON.parse(stored) : null
   } catch {
     return null
+  }
+}
+
+function loadPersonalNeeds () {
+  try {
+    const stored = localStorage.getItem(PERSONAL_NEEDS_KEY)
+    return stored ? JSON.parse(stored) : []
+  } catch {
+    return []
+  }
+}
+
+function savePersonalNeeds (needs) {
+  try {
+    localStorage.setItem(PERSONAL_NEEDS_KEY, JSON.stringify(needs))
+  } catch {
+    // localStorage indisponible : les besoins personnels restent en mémoire.
   }
 }
 
@@ -41,29 +63,36 @@ async function enrichNeeds (needs) {
 
 async function syncSharedNeeds (commit, needs) {
   const sharedNeeds = needs.filter((need) => need.shared)
-  let url = ''
+  let saved
 
   try {
-    url = await saveSharedNeedsToPod(sharedNeeds)
-    commit('SET_SHARED_NEEDS_URL', url)
+    saved = await saveSharedNeedsToPod(sharedNeeds)
+    commit('SET_SHARED_NEEDS_URL', saved.url)
   } catch (error) {
     console.warn('Publication des besoins partagés impossible :', error.message)
     commit(
       'SET_SHARE_ERROR',
-      `Publication publique impossible : ${error.message || error}`
+      t('needsPublishFailed', { error: error.message || error })
     )
-    return
+    return { success: false, error, count: sharedNeeds.length }
   }
 
   try {
-    await syncSharedNeedsToAlbert(sharedNeeds, url)
+    // On indexe exactement le Markdown qui vient d'être écrit sur le Pod.
+    await syncSharedNeedsToAlbert(sharedNeeds, saved.url, saved.markdown)
     commit('SET_SHARE_ERROR', '')
+    commit('SET_SHARED_NEEDS_SYNC', {
+      count: sharedNeeds.length,
+      syncedAt: new Date().toISOString()
+    })
+    return { success: true, url: saved.url, count: sharedNeeds.length }
   } catch (error) {
     console.warn('Indexation Albert des besoins impossible :', error.message)
     commit(
       'SET_SHARE_ERROR',
-      `Indexation Albert impossible : ${error.message || error}`
+      t('needsIndexFailed', { error: error.message || error })
     )
+    return { success: false, error, count: sharedNeeds.length }
   }
 }
 
@@ -74,6 +103,10 @@ export default createStore({
     needs: [],
     activeNeed: loadActiveNeed(),
     sharedNeedsUrl: '',
+    sharedNeedsSync: {
+      count: 0,
+      syncedAt: ''
+    },
     shareError: '',
     loading: false
   },
@@ -114,6 +147,9 @@ export default createStore({
     SET_SHARED_NEEDS_URL (state, url) {
       state.sharedNeedsUrl = url
     },
+    SET_SHARED_NEEDS_SYNC (state, sync) {
+      state.sharedNeedsSync = sync
+    },
     SET_SHARE_ERROR (state, message) {
       state.shareError = message
     },
@@ -140,14 +176,33 @@ export default createStore({
     async loadNeeds ({ commit }) {
       commit('SET_LOADING', true)
       try {
-        const needs = await enrichNeeds(await loadNeedsFromPod())
+        const sharedResult = await loadSharedNeedsFromPod()
+        const sharedNeeds = sharedResult.needs.map((need, index) => ({
+          ...need,
+          id: need.id || `${need.author || 'anon'}-${need.date || ''}-${index}`,
+          shared: true
+        }))
+        const personalNeeds = loadPersonalNeeds().map((need, index) => ({
+          ...need,
+          id: need.id || `personal-${index}`,
+          shared: false
+        }))
+        const needs = await enrichNeeds([...personalNeeds, ...sharedNeeds])
+
         commit('SET_NEEDS', needs)
+
         try {
           commit('SET_SHARED_NEEDS_URL', await getSharedNeedsUrl())
         } catch {
           commit('SET_SHARED_NEEDS_URL', '')
         }
+
         commit('SET_SHARE_ERROR', '')
+
+        // Migration de l'ancien public/needs.json vers public/needs.md.
+        if (sharedResult.source === 'legacy' && sharedNeeds.length > 0) {
+          await syncSharedNeeds(commit, needs)
+        }
       } catch (error) {
         console.warn('Chargement des besoins impossible :', error.message)
         commit('SET_NEEDS', [])
@@ -158,7 +213,7 @@ export default createStore({
     async addNeed ({ commit, state }, need) {
       const info = getSessionInfo()
       if (!info.isLoggedIn || !info.webId) {
-        throw new Error('Connectez-vous à votre Pod pour enregistrer un besoin.')
+        throw new Error(t('loginRequired'))
       }
 
       const authorName = await fetchWebIdDisplayName(info.webId)
@@ -171,10 +226,13 @@ export default createStore({
       }
 
       commit('ADD_NEED', newNeed)
-      await saveNeedsToPod(state.needs)
+
       if (newNeed.shared) {
         await syncSharedNeeds(commit, state.needs)
+      } else {
+        savePersonalNeeds(state.needs.filter((item) => !item.shared))
       }
+
       return newNeed
     },
     async deleteNeed ({ commit, state }, needId) {
@@ -185,33 +243,24 @@ export default createStore({
         commit('SET_ACTIVE_NEED', null)
       }
       commit('DELETE_NEED', needId)
-      await saveNeedsToPod(state.needs)
+
       if (wasShared) {
         await syncSharedNeeds(commit, state.needs)
+      } else {
+        savePersonalNeeds(state.needs.filter((item) => !item.shared))
       }
     },
     async toggleShare ({ commit, state }, need) {
       commit('TOGGLE_SHARE', need.id)
-      await saveNeedsToPod(state.needs)
+      savePersonalNeeds(state.needs.filter((item) => !item.shared))
       await syncSharedNeeds(commit, state.needs)
     },
     async reindexSharedNeeds ({ commit, state }) {
-      const sharedNeeds = state.needs.filter((need) => need.shared)
-      let url = state.sharedNeedsUrl
-
-      if (!url) {
-        try {
-          url = await getSharedNeedsUrl()
-          commit('SET_SHARED_NEEDS_URL', url)
-        } catch (error) {
-          throw new Error(
-            `URL des besoins partagés indisponible : ${error.message || error}`
-          )
-        }
+      const result = await syncSharedNeeds(commit, state.needs)
+      if (!result.success) {
+        throw result.error
       }
-
-      await syncSharedNeedsToAlbert(sharedNeeds, url)
-      commit('SET_SHARE_ERROR', '')
+      return result
     }
   },
   getters: {
@@ -221,6 +270,7 @@ export default createStore({
     sharedNeeds: (state) => state.needs.filter((need) => need.shared),
     activeNeed: (state) => state.activeNeed,
     sharedNeedsUrl: (state) => state.sharedNeedsUrl,
+    sharedNeedsSync: (state) => state.sharedNeedsSync,
     shareError: (state) => state.shareError
   }
 })

@@ -1,0 +1,101 @@
+import { test, expect } from '@playwright/test'
+
+/**
+ * Vérifie que les vues principales sont réellement utilisables en anglais.
+ * Le choix de langue est mémorisé dans localStorage : on le pose une fois
+ * depuis l'accueil, puis on navigue normalement.
+ */
+const MOCK_WEB_ID = 'https://alice.example.com/profile/card#me'
+
+async function switchToEnglish (page) {
+  await page.goto('/')
+  await page.getByLabel('Langue').selectOption('en')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+}
+
+async function signIn (page) {
+  await page.goto('/pod')
+  await page.getByRole('button', { name: 'Sign in with Solid' }).click()
+  await expect(page.getByText(`Signed in as: ${MOCK_WEB_ID}`)).toBeVisible({ timeout: 5000 })
+}
+
+test.describe('Interface anglaise', () => {
+  test('affiche la page d\'accueil en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Welcome to Solid-Albert Bridge' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '✨ Publish on Solid' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '🔍 Semantic Search' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '🗣️ Your Needs' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open my Pod' })).toBeVisible()
+  })
+
+  test('affiche l\'écran de connexion du Pod en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await page.goto('/pod')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Manage my Solid Pod' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: 'Sign in to your Pod' })).toBeVisible()
+    await expect(page.getByLabel('WebID')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign in with Solid' })).toBeVisible()
+  })
+
+  test('affiche le panneau du Pod connecté en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await signIn(page)
+
+    await expect(page.getByText(`Signed in as: ${MOCK_WEB_ID}`)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Refresh containers' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: 'Containers', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'New' }).click()
+    const menu = page.getByRole('dialog', { name: 'Create…' })
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Create a new document' })).toBeVisible()
+    await menu.getByRole('button', { name: 'Cancel' }).click()
+  })
+
+  test('affiche le chat en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await page.goto('/chat')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'RAG Chat with Albert' })).toBeVisible()
+    await expect(page.getByText(/Hello! I am your RAG assistant/)).toBeVisible()
+    await expect(page.getByLabel('Relevance')).toHaveValue('extended')
+    await expect(page.getByLabel('Method')).toHaveValue('hybrid')
+    await expect(page.getByLabel('Documents')).toHaveValue('5')
+    await expect(page.getByPlaceholder('Ask your question...')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled()
+    await expect(page.getByRole('heading', { level: 3, name: 'How does it work?' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Filters' }).click()
+    await expect(page.getByLabel('Author (WebID)')).toBeVisible()
+    await expect(page.getByLabel('Document URI')).toBeVisible()
+    await expect(page.getByLabel('Date')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reset' })).toBeVisible()
+  })
+
+  test('affiche la page des besoins en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await page.goto('/needs')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'My User Needs' })).toBeVisible()
+    await expect(page.getByText('Sign in to your Pod to save and share your needs.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
+  })
+
+  test('affiche le formulaire des besoins connecté en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await signIn(page)
+    await page.goto('/needs')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'My User Needs' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: 'Add a new need' })).toBeVisible()
+    await expect(page.getByLabel('Describe your need:')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add need' })).toBeVisible()
+    await expect(page.getByText('No needs saved yet. Start by adding one!')).toBeVisible()
+    await expect(page.getByText('No shared needs from the community yet.')).toBeVisible()
+  })
+})

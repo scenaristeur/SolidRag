@@ -1,31 +1,27 @@
 <template>
   <div class="needs-view">
-    <h2>Mes Besoins Utilisateurs</h2>
+    <h2>{{ $t('needs.title') }}</h2>
 
     <div class="needs-intro">
-      <p>
-        Exprimez vos besoins en vos propres mots et partagez-les avec la communauté.
-        Ces besoins peuvent être utilisés pour améliorer les résultats de recherche
-        et personnaliser votre expérience.
-      </p>
+      <p>{{ $t('needs.intro') }}</p>
     </div>
 
     <div v-if="!isLoggedIn" class="login-notice">
-      <p>Connectez-vous à votre Pod pour enregistrer et partager vos besoins.</p>
-      <router-link to="/pod" class="btn btn-primary">Se connecter</router-link>
+      <p>{{ $t('needs.loginNotice') }}</p>
+      <router-link to="/pod" class="btn btn-primary">{{ $t('needs.login') }}</router-link>
     </div>
 
     <div v-if="isLoggedIn" class="needs-form">
-      <h3>Ajouter un nouveau besoin</h3>
+      <h3>{{ $t('needs.addTitle') }}</h3>
       <form @submit.prevent="addNeed">
         <div class="form-group">
-          <label for="needText">Décrivez votre besoin :</label>
+          <label for="needText">{{ $t('needs.describe') }}</label>
           <textarea
             id="needText"
             v-model="newNeed.text"
             rows="4"
             required
-            placeholder="Exemple : Trouver des informations sur les protocoles décentralisés..."
+            :placeholder="$t('needs.placeholder')"
           ></textarea>
         </div>
 
@@ -35,21 +31,21 @@
               type="checkbox"
               v-model="newNeed.shared"
             />
-            Partager ce besoin avec la communauté
+            {{ $t('needs.share') }}
           </label>
         </div>
 
-        <button type="submit" class="btn btn-primary">Ajouter le besoin</button>
+        <button type="submit" class="btn btn-primary">{{ $t('needs.submit') }}</button>
       </form>
     </div>
 
     <div v-if="isLoggedIn" class="needs-list">
       <p v-if="shareError" class="share-error">{{ shareError }}</p>
 
-      <h3>Mes besoins personnels</h3>
+      <h3>{{ $t('needs.personalTitle') }}</h3>
 
       <div v-if="userNeeds.length === 0" class="empty-state">
-        <p>Aucun besoin enregistré. Commencez par en ajouter un !</p>
+        <p>{{ $t('needs.empty') }}</p>
       </div>
 
       <div v-else class="needs-grid">
@@ -68,31 +64,28 @@
               @click="toggleShare(need)"
               class="btn btn-sm btn-outline"
             >
-              Partager
+              {{ $t('needs.shareAction') }}
             </button>
             <button
               v-if="need.shared"
               @click="toggleShare(need)"
               class="btn btn-sm btn-secondary"
             >
-              Partagé
+              {{ $t('needs.sharedAction') }}
             </button>
             <button
               @click="deleteNeed(need.id)"
               class="btn btn-sm btn-danger"
             >
-              Supprimer
+              {{ $t('needs.delete') }}
             </button>
           </div>
         </div>
       </div>
 
-      <h3>Besoins partagés par la communauté</h3>
+      <h3>{{ $t('needs.sharedTitle') }}</h3>
       <p class="hint">
-        Les besoins partagés sont publiés dans le fichier public
-        <code>public/needs.json</code> de votre Pod et indexés dans la
-        collection Albert du projet. L'indexation peut prendre quelques
-        secondes avant d'être visible dans le chat.
+        {{ $t('needs.sharedHint', { file: 'public/needs.md' }) }}
       </p>
 
       <div v-if="sharedNeeds.length > 0" class="shared-actions">
@@ -102,12 +95,19 @@
           @click="reindexSharedNeeds"
           :disabled="isReindexing"
         >
-          {{ isReindexing ? 'Réindexation…' : 'Réindexer les besoins partagés' }}
+          {{ isReindexing ? $t('needs.syncing') : $t('needs.sync') }}
         </button>
       </div>
 
+      <p v-if="sharedNeedsSync.syncedAt" class="hint sync-status">
+        {{ $t('needs.syncStatus', {
+          count: sharedNeedsSync.count,
+          date: formatDateTime(sharedNeedsSync.syncedAt)
+        }) }}
+      </p>
+
       <div v-if="sharedNeeds.length === 0" class="empty-state">
-        <p>Aucun besoin partagé par la communauté pour le moment.</p>
+        <p>{{ $t('needs.emptyShared') }}</p>
       </div>
 
       <div v-else class="needs-grid">
@@ -119,51 +119,92 @@
           <div class="need-content">
             <p>{{ need.text }}</p>
             <small class="need-date">
-              Par
+              {{ $t('needs.by') }}
               <a
                 v-if="need.author"
                 :href="authorProfileUrl(need.author)"
                 target="_blank"
                 rel="noopener noreferrer"
-              >{{ authorName(need.author) }}</a>
-              <span v-else>Anonyme</span>
+              >{{ need.authorName || authorName(need.author) }}</a>
+              <span v-else>{{ $t('common.anonymous') }}</span>
               - {{ formatDate(need.date) }}
             </small>
           </div>
           <div class="need-actions">
             <button @click="useNeed(need)" class="btn btn-sm btn-primary">
-              Utiliser ce besoin
+              {{ $t('needs.use') }}
+            </button>
+            <button
+              v-if="need.author"
+              @click="contactNeed(need)"
+              class="btn btn-sm btn-outline"
+            >
+              {{ $t('inbox.contact') }}
             </button>
             <button @click="toggleShare(need)" class="btn btn-sm btn-outline">
-              Ne plus partager
+              {{ $t('needs.unshare') }}
             </button>
             <button @click="deleteNeed(need.id)" class="btn btn-sm btn-danger">
-              Supprimer
+              {{ $t('needs.delete') }}
             </button>
           </div>
         </div>
       </div>
     </div>
+
+    <ContactDialog
+      :open="showContactDialog"
+      :recipient="contactTarget"
+      :resource-url="contactResource.url"
+      :resource-title="contactResource.title"
+      @close="showContactDialog = false"
+    />
   </div>
 </template>
 
 <script>
 import { mapGetters, mapActions } from 'vuex'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
+import {
+  notifyError,
+  notifySuccess
+} from '../services/notifications'
+import { confirmAction } from '../services/confirm'
+import { getUserFacingError } from '../utils/errors'
+import ContactDialog from '../components/ContactDialog.vue'
 
 export default {
   name: 'NeedsView',
+  components: {
+    ContactDialog
+  },
   data () {
     return {
       newNeed: {
         text: '',
-        shared: false
+        shared: true
       },
-      isReindexing: false
+      isReindexing: false,
+      showContactDialog: false,
+      contactTarget: {
+        webId: '',
+        name: ''
+      },
+      contactResource: {
+        url: '',
+        title: ''
+      }
     }
   },
   computed: {
-    ...mapGetters(['isLoggedIn', 'userNeeds', 'sharedNeeds', 'shareError'])
+    ...mapGetters([
+      'isLoggedIn',
+      'userNeeds',
+      'sharedNeeds',
+      'sharedNeedsSync',
+      'sharedNeedsUrl',
+      'shareError'
+    ])
   },
   mounted () {
     this.loadNeeds()
@@ -171,28 +212,48 @@ export default {
   methods: {
     ...mapActions(['loadNeeds']),
 
+    friendlyError (error) {
+      return getUserFacingError(error, this.$t)
+    },
+
     async addNeed () {
       if (!this.newNeed.text.trim()) return
 
       try {
+        const shared = this.newNeed.shared
         await this.$store.dispatch('addNeed', {
           ...this.newNeed,
           id: Date.now(),
           date: new Date().toISOString()
         })
-        this.newNeed = { text: '', shared: false }
+        this.newNeed = { text: '', shared: true }
+        notifySuccess(
+          shared
+            ? this.$t('needs.notifications.addedShared')
+            : this.$t('needs.notifications.added')
+        )
       } catch (error) {
         console.error('Erreur lors de l\'ajout du besoin:', error)
-        alert(`Impossible d'enregistrer le besoin : ${error.message || error}`)
+        notifyError(this.$t('needs.notifications.addError', { error: this.friendlyError(error) }))
       }
     },
 
     async deleteNeed (needId) {
+      const confirmed = await confirmAction({
+        title: this.$t('needs.deleteConfirmTitle'),
+        message: this.$t('needs.deleteConfirmMessage'),
+        confirmLabel: this.$t('common.delete'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
       try {
         await this.$store.dispatch('deleteNeed', needId)
+        notifySuccess(this.$t('needs.notifications.deleted'))
       } catch (error) {
         console.error('Erreur lors de la suppression du besoin:', error)
-        alert(`Impossible de supprimer le besoin : ${error.message || error}`)
+        notifyError(this.$t('needs.notifications.deleteError', { error: this.friendlyError(error) }))
       }
     },
 
@@ -201,7 +262,7 @@ export default {
         await this.$store.dispatch('toggleShare', need)
       } catch (error) {
         console.error('Erreur lors du partage du besoin:', error)
-        alert(`Impossible de modifier le partage : ${error.message || error}`)
+        notifyError(this.$t('needs.notifications.shareError', { error: this.friendlyError(error) }))
       }
     },
 
@@ -209,10 +270,10 @@ export default {
       this.isReindexing = true
       try {
         await this.$store.dispatch('reindexSharedNeeds')
-        alert('Besoins partagés réindexés dans Albert.')
+        notifySuccess(this.$t('needs.notifications.synced'))
       } catch (error) {
         console.error('Erreur lors de la réindexation des besoins :', error)
-        alert(`Impossible de réindexer les besoins : ${error.message || error}`)
+        notifyError(this.$t('needs.notifications.syncError', { error: this.friendlyError(error) }))
       } finally {
         this.isReindexing = false
       }
@@ -228,12 +289,32 @@ export default {
 
     formatDate (dateString) {
       const options = { year: 'numeric', month: 'long', day: 'numeric' }
-      return new Date(dateString).toLocaleDateString('fr-FR', options)
+      return new Date(dateString).toLocaleDateString(this.$i18n.locale, options)
+    },
+
+    formatDateTime (dateString) {
+      return new Date(dateString).toLocaleString(this.$i18n.locale, {
+        dateStyle: 'short',
+        timeStyle: 'short'
+      })
     },
 
     useNeed (need) {
       this.$store.commit('SET_ACTIVE_NEED', need)
       this.$router.push('/chat')
+    },
+
+    contactNeed (need) {
+      if (!need.author) return
+      this.contactTarget = {
+        webId: need.author,
+        name: need.authorName || this.authorName(need.author)
+      }
+      this.contactResource = {
+        url: need.uri || this.sharedNeedsUrl || '',
+        title: need.text
+      }
+      this.showContactDialog = true
     }
   }
 }
@@ -276,6 +357,10 @@ export default {
 
 .shared-actions {
   margin-bottom: 1rem;
+}
+
+.sync-status {
+  margin-top: -0.5rem;
 }
 
 .hint {
@@ -400,5 +485,18 @@ export default {
 .btn-sm {
   padding: 0.25rem 0.5rem;
   font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .need-card {
+    flex-direction: column;
+  }
+
+  .need-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-left: 0;
+    margin-top: 0.75rem;
+  }
 }
 </style>

@@ -24,6 +24,7 @@ test.describe('Gestion des besoins utilisateurs', () => {
     const besoin = 'Je souhaite trouver des documents sur les protocoles décentralisés'
 
     await page.getByLabel('Décrivez votre besoin :').fill(besoin)
+    await page.getByLabel(/Partager ce besoin avec la communauté/).uncheck()
     await page.getByRole('button', { name: 'Ajouter le besoin' }).click()
 
     // Le besoin apparaît dans la liste personnelle
@@ -49,9 +50,9 @@ test.describe('Gestion des besoins utilisateurs', () => {
     await expect(sharedCard).toBeVisible()
     await expect(sharedCard.locator('a', { hasText: 'alice' })).toBeVisible()
 
-    // Les besoins partagés peuvent être réindexés dans Albert
+    // Les besoins partagés peuvent être synchronisés avec Albert
     await expect(
-      page.getByRole('button', { name: 'Réindexer les besoins partagés' })
+      page.getByRole('button', { name: 'Synchroniser les besoins partagés' })
     ).toBeVisible()
   })
 
@@ -61,16 +62,21 @@ test.describe('Gestion des besoins utilisateurs', () => {
     const besoin = 'Besoin à supprimer'
 
     await page.getByLabel('Décrivez votre besoin :').fill(besoin)
+    await page.getByLabel(/Partager ce besoin avec la communauté/).uncheck()
     await page.getByRole('button', { name: 'Ajouter le besoin' }).click()
 
     const carte = page.locator('.need-card', { hasText: besoin })
     await expect(carte).toBeVisible()
 
-    // Suppression via le bouton dédié
+    // Suppression via le bouton dédié, avec confirmation accessible
     await carte.getByRole('button', { name: 'Supprimer' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Supprimer' }).click()
 
     await expect(carte).toBeHidden()
     await expect(page.getByText('Aucun besoin enregistré. Commencez par en ajouter un !')).toBeVisible()
+    await expect(page.locator('.toast', { hasText: 'Besoin supprimé' })).toBeVisible()
   })
 
   test('ne permet pas d\'ajouter un besoin vide', async ({ page }) => {

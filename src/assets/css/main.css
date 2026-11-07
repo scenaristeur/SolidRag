@@ -1,4 +1,26 @@
 /* Styles globaux de l'application */
+:root {
+  --bg: #f5f5f5;
+  --surface: #ffffff;
+  --surface-muted: #f8f9fa;
+  --text: #333333;
+  --muted: #6c757d;
+  --border: #dee2e6;
+  --primary: #1976D2;
+  --primary-contrast: #ffffff;
+}
+
+[data-theme="dark"] {
+  --bg: #121212;
+  --surface: #1e1e1e;
+  --surface-muted: #262626;
+  --text: #e6e6e6;
+  --muted: #a8a8a8;
+  --border: #3a3a3a;
+  --primary: #64b5f6;
+  --primary-contrast: #0b1b2b;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -8,8 +30,8 @@
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   line-height: 1.6;
-  color: #333;
-  background-color: #f5f5f5;
+  color: var(--text);
+  background-color: var(--bg);
 }
 
 .container {
@@ -82,8 +104,8 @@ body {
 
 /* Cartes */
 .card {
-  background: #fff;
-  border: 1px solid #dee2e6;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 1rem;
   margin-bottom: 1rem;
@@ -124,4 +146,86 @@ body {
   background-color: #e8f5e9;
   color: #2e7d32;
   border: 1px solid #c8e6c9;
+}
+
+/* ============================================================
+   Mode sombre : surcharges des surfaces principales.
+   Les composants gardent leurs styles clairs par défaut.
+   ============================================================ */
+[data-theme="dark"] .app-main,
+[data-theme="dark"] .create-form,
+[data-theme="dark"] .needs-form,
+[data-theme="dark"] .container-item,
+[data-theme="dark"] .resource-item,
+[data-theme="dark"] .need-card,
+[data-theme="dark"] .inbox-message,
+[data-theme="dark"] .chat-container,
+[data-theme="dark"] .chat-settings,
+[data-theme="dark"] .chat-filters,
+[data-theme="dark"] .chat-info,
+[data-theme="dark"] .chat-input,
+[data-theme="dark"] .login-section,
+[data-theme="dark"] .empty-state,
+[data-theme="dark"] .pod-info,
+[data-theme="dark"] .active-need,
+[data-theme="dark"] .dialog,
+[data-theme="dark"] .viewer,
+[data-theme="dark"] .document-meta,
+[data-theme="dark"] .feature-card,
+[data-theme="dark"] .login-notice,
+[data-theme="dark"] .pod-error,
+[data-theme="dark"] .share-error {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="dark"] .chat-messages,
+[data-theme="dark"] .app-footer {
+  background: var(--surface-muted) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="dark"] .message-content {
+  background: var(--surface-muted) !important;
+  color: var(--text) !important;
+}
+
+[data-theme="dark"] .user-message .message-content {
+  background: #1565C0 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select {
+  background: #2a2a2a !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="dark"] .hint,
+[data-theme="dark"] .need-date,
+[data-theme="dark"] .resource-meta,
+[data-theme="dark"] .meta,
+[data-theme="dark"] .settings-hint {
+  color: var(--muted) !important;
+}
+
+[data-theme="dark"] .btn-outline {
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+[data-theme="dark"] .btn-outline:hover {
+  background: rgba(100, 181, 246, 0.15) !important;
+}
+
+[data-theme="dark"] a {
+  color: var(--primary);
+}
+
+[data-theme="dark"] .document-meta {
+  background: var(--surface-muted) !important;
 }

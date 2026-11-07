@@ -4,7 +4,8 @@ import {
   buildDocumentMarkdown,
   buildDocumentMetadata,
   buildNeedCollectionMarkdown,
-  parseDocumentMarkdown
+  parseDocumentMarkdown,
+  parseNeedCollectionMarkdown
 } from './document'
 
 const documentParams = {
@@ -115,5 +116,57 @@ describe('documents Markdown + YAML-LD', () => {
     expect(body).toContain('trouver un développeur JavaScript')
     expect(body).toContain('Auteur : pod')
     expect(body).toContain('Profil : https://pod.example/profile/card')
+  })
+
+  it('utilise le nom de profil fourni quand il existe', () => {
+    const markdown = buildNeedCollectionMarkdown({
+      uri: 'https://pod.example/public/needs.md',
+      needs: [{
+        text: 'apprendre la recette des canelés',
+        author: 'https://pod.example/profile/card#me',
+        authorName: 'Nom réel'
+      }]
+    })
+
+    expect(markdown).toContain('Auteur : Nom réel')
+  })
+
+  it('relit les besoins depuis le Markdown', () => {
+    const markdown = buildNeedCollectionMarkdown({
+      uri: 'https://pod.example/public/needs.md',
+      needs: [
+        {
+          id: 1,
+          text: 'apprendre la recette des canelés',
+          author: 'https://connect.solidcommunity.net/profile/card#me',
+          authorName: 'connect',
+          date: '2026-11-06T00:00:00.000Z'
+        },
+        {
+          id: 2,
+          text: 'trouver un développeur JavaScript',
+          author: 'https://spoggy.solidcommunity.net/profile/card#me',
+          authorName: 'Spoggy',
+          date: '2026-11-06T01:00:00.000Z'
+        }
+      ]
+    })
+
+    const needs = parseNeedCollectionMarkdown(markdown)
+
+    expect(needs).toHaveLength(2)
+    expect(needs[0]).toMatchObject({
+      id: 1,
+      text: 'apprendre la recette des canelés',
+      author: 'https://connect.solidcommunity.net/profile/card#me',
+      authorName: 'connect',
+      date: '2026-11-06T00:00:00.000Z',
+      shared: true
+    })
+    expect(needs[1]).toMatchObject({
+      id: 2,
+      text: 'trouver un développeur JavaScript',
+      authorName: 'Spoggy'
+    })
   })
 })
