@@ -98,4 +98,23 @@ test.describe('Interface anglaise', () => {
     await expect(page.getByText('No needs saved yet. Start by adding one!')).toBeVisible()
     await expect(page.getByText('No shared needs from the community yet.')).toBeVisible()
   })
+
+  test('affiche la découverte des amis en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await signIn(page)
+    await page.goto('/discover')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Discover' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Refresh discovery' })).toBeVisible()
+    await expect(page.locator('.friend-card')).toContainText('Bob Martin')
+    await expect(page.getByRole('heading', {
+      level: 3,
+      name: 'Needs shared by your friends (1)'
+    })).toBeVisible()
+    await expect(page.getByRole('heading', {
+      level: 3,
+      name: 'Resources published by your friends (1)'
+    })).toBeVisible()
+    await expect(page.locator('.need-card')).toContainText('médiathèque')
+  })
 })

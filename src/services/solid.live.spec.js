@@ -38,4 +38,27 @@ describe.skipIf(!LIVE)('Solid live (lecture seule)', () => {
     expect(typeof content).toBe('string')
     expect(content.length).toBeGreaterThan(0)
   })
+
+  it('lit un conteneur public avec un fetch non authentifié', async () => {
+    const { listContainer, readFileInPod } = await import('./solid')
+    const items = await listContainer(PUBLIC_CONTAINER, { public: true })
+    const document = items.find((item) => item.name.endsWith('.md'))
+
+    expect(document).toBeTruthy()
+
+    const content = await readFileInPod(document.url, { public: true })
+    expect(content.length).toBeGreaterThan(0)
+  })
+
+  it('lit un profil WebID public et son stockage', async () => {
+    const { fetchWebIdProfile } = await import('./profile')
+    const profile = await fetchWebIdProfile(
+      'https://spoggy32.solidcommunity.net/profile/card#me',
+      { force: true }
+    )
+
+    expect(profile).toBeTruthy()
+    expect(profile.storage).toBe('https://spoggy32.solidcommunity.net/')
+    expect(Array.isArray(profile.knows)).toBe(true)
+  })
 })

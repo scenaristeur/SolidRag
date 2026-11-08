@@ -56,6 +56,13 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Badge de messages non lus dans la navigation.
 - [x] Rafraîchissement automatique et notification des nouveaux messages (polling).
 
+### Découverte des amis
+- [x] Lecture des amis déclarés avec `foaf:knows` dans le profil WebID.
+- [x] Résolution du stockage Solid (`solid:storage`, `pim:storage`, `pim:space`).
+- [x] Lecture de `public/needs.md` et des ressources publiques de chaque ami.
+- [x] Filtre, ouverture dans le visualiseur, contact et utilisation d'un besoin dans le chat.
+- [x] Gestion des profils sans stockage, Pods inaccessibles et fichiers absents.
+
 ### État de l'index Albert
 - [x] Liste des fichiers indexables du dossier public.
 - [x] Statut à jour / obsolète / non indexé / vide / à vérifier.
@@ -131,6 +138,9 @@ stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
   un service de modération.
 - **WAC/ACP** : le partage ciblé dépend du modèle de contrôle d'accès du Pod.
   Certains serveurs peuvent refuser ou nécessiter une configuration différente.
+- **Annuaire global** : non implémenté. La découverte se limite aux WebID
+  déclarés avec `foaf:knows` dans le profil de l'utilisateur ; les ressources
+  doivent être publiées dans le conteneur `public/` de l'ami.
 
 ## Prochaines priorités recommandées
 

@@ -26,6 +26,7 @@ test.describe('Navigation et page d\'accueil', () => {
     await expect(nav.getByRole('link', { name: 'Mon Pod' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Chat RAG' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Mes Besoins' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Découverte' })).toBeVisible()
 
     // Vers la vue Pod
     await nav.getByRole('link', { name: 'Mon Pod' }).click()
@@ -76,6 +77,7 @@ test.describe('Navigation et page d\'accueil', () => {
     const nav = page.locator('header nav')
     await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'My Pod', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Discover', exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     await expect(page.locator('meta[name="description"]'))
       .toHaveAttribute('content', /Publish documents on Solid/)

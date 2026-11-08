@@ -127,7 +127,52 @@ const MOCK_FILES = {
       content: '---\ntype: NeedCollection\nname: Besoins partagés\n---\n\n'
     }
   ],
-  'https://alice.example.com/': []
+  'https://alice.example.com/': [],
+  'https://bob.example.com/public/': [
+    {
+      url: 'https://bob.example.com/public/needs.md',
+      name: 'needs.md',
+      isContainer: false,
+      modified: '2026-01-05T10:00:00.000Z',
+      size: 260,
+      content: [
+        '---',
+        'type: NeedCollection',
+        'name: Besoins partagés',
+        'uri: https://bob.example.com/public/needs.md',
+        'date: 2026-01-05T10:00:00.000Z',
+        'count: 1',
+        '---',
+        '',
+        '## Besoin 1',
+        'ID : bob-need-1',
+        'Auteur : Bob Martin',
+        'Profil : https://bob.example.com/profile/card',
+        'WebID : https://bob.example.com/profile/card#me',
+        'Date : 2026-01-05T10:00:00.000Z',
+        'Besoin : Cherche un développeur Solid pour une médiathèque.',
+        ''
+      ].join('\n')
+    },
+    {
+      url: 'https://bob.example.com/public/projet-mediatheque.md',
+      name: 'projet-mediatheque.md',
+      isContainer: false,
+      modified: '2026-01-04T09:00:00.000Z',
+      size: 180,
+      content: [
+        '---',
+        'name: Projet médiathèque',
+        'uri: https://bob.example.com/public/projet-mediatheque.md',
+        'author: https://bob.example.com/profile/card#me',
+        'date: 2026-01-04T09:00:00.000Z',
+        '---',
+        '',
+        'La médiathèque de Bob veut publier ses collections sur un Pod Solid',
+        'et cherche un développeur pour l’accompagner.'
+      ].join('\n')
+    }
+  ]
 }
 
 // Instance de session unique partagée par l'application
@@ -149,6 +194,27 @@ export const session = new Session()
 function freshFetch (url, options = {}) {
   return session.fetch(url, { ...options, cache: 'no-store' })
 }
+
+/**
+ * Fetch public sans authentification ni cookies.
+ *
+ * Les ressources d'un ami sont publiques : envoyer le token Solid de
+ * l'utilisateur courant vers un autre Pod peut provoquer un préflight CORS
+ * refusé. On utilise donc un fetch simple, sans credentials.
+ *
+ * @param {string} url
+ * @param {RequestInit} [options]
+ * @returns {Promise<Response>}
+ */
+function publicFetch (url, options = {}) {
+  return fetch(url, {
+    ...options,
+    cache: 'no-store',
+    credentials: 'omit'
+  })
+}
+
+export { publicFetch }
 
 const MOCK_SESSION_KEY = 'solid-mock-logged-in'
 
@@ -343,9 +409,10 @@ export async function getPodRoot () {
 /**
  * Liste le contenu d'un conteneur.
  * @param {string} containerUrl - URL du conteneur à lister.
+ * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<{name:string, url:string, isContainer:boolean, modified:string, size:number|null}[]>}
  */
-export async function listContainer (containerUrl) {
+export async function listContainer (containerUrl, { public: usePublic = false } = {}) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -359,7 +426,9 @@ export async function listContainer (containerUrl) {
       size: f.size ?? null
     }))
   }
-  const dataset = await getSolidDataset(containerUrl, { fetch: freshFetch })
+  const dataset = await getSolidDataset(containerUrl, {
+    fetch: usePublic ? publicFetch : freshFetch
+  })
   const urls = getContainedResourceUrlAll(dataset)
 
   // Dans Solid, une ressource conteneur se termine toujours par « / ».
@@ -383,9 +452,10 @@ export async function listContainer (containerUrl) {
 /**
  * Lit le contenu binaire d'un fichier du Pod.
  * @param {string} fileUrl - URL du fichier.
+ * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<Blob>}
  */
-export async function readFileBlobInPod (fileUrl) {
+export async function readFileBlobInPod (fileUrl, { public: usePublic = false } = {}) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -401,7 +471,7 @@ export async function readFileBlobInPod (fileUrl) {
     return new Blob(['Contenu binaire simulé'], { type: 'application/octet-stream' })
   }
 
-  return getFile(fileUrl, { fetch: freshFetch })
+  return getFile(fileUrl, { fetch: usePublic ? publicFetch : freshFetch })
 }
 
 /**
@@ -456,9 +526,10 @@ export async function writeBlobAtUrl (fileUrl, blob, contentType = 'application/
 /**
  * Lit le contenu texte d'un fichier du Pod.
  * @param {string} fileUrl - URL du fichier.
+ * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<string>} contenu texte.
  */
-export async function readFileInPod (fileUrl) {
+export async function readFileInPod (fileUrl, { public: usePublic = false } = {}) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -472,7 +543,7 @@ export async function readFileInPod (fileUrl) {
     if (fileUrl.includes('todo.md')) return '- [ ] Tâche simulée depuis le Pod.'
     return 'Contenu générique simulé.'
   }
-  const file = await getFile(fileUrl, { fetch: freshFetch })
+  const file = await getFile(fileUrl, { fetch: usePublic ? publicFetch : freshFetch })
   return await file.text()
 }
 

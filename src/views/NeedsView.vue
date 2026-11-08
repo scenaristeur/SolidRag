@@ -87,6 +87,9 @@
       <p class="hint">
         {{ $t('needs.sharedHint', { file: 'public/needs.md' }) }}
       </p>
+      <router-link to="/discover" class="discover-link">
+        {{ $t('needs.discoverLink') }}
+      </router-link>
 
       <div v-if="sharedNeeds.length > 0" class="shared-actions">
         <button
@@ -366,6 +369,13 @@ export default {
 .hint {
   color: #6c757d;
   font-size: 0.9rem;
+}
+
+.discover-link {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: #1976D2;
+  font-weight: 600;
 }
 
 .needs-form {

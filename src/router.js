@@ -49,6 +49,11 @@ const routes = [
     path: '/search',
     name: 'Search',
     component: () => import('./views/SearchView.vue')
+  },
+  {
+    path: '/discover',
+    name: 'Discover',
+    component: () => import('./views/DiscoverView.vue')
   }
 ]
 

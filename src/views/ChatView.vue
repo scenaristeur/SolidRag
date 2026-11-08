@@ -824,9 +824,10 @@ export default {
             author: activeAuthor,
             authorName: activeAuthorName || getWebIdDisplayName(activeAuthor),
             date: this.activeNeed.date || '',
-            uri: this.activeNeed.shared && this.sharedNeedsUrl
-              ? `${this.sharedNeedsUrl}#need-${this.activeNeed.id}`
-              : ''
+            uri: this.activeNeed.uri ||
+              (this.activeNeed.shared && this.sharedNeedsUrl
+                ? `${this.sharedNeedsUrl}#need-${this.activeNeed.id}`
+                : '')
           })
         }
         for (const need of this.sharedNeeds) {
@@ -862,6 +863,19 @@ export default {
           sourceItems.push({
             uri: this.sharedNeedsUrl,
             title: strings.sharedNeeds
+          })
+        }
+
+        // Besoin actif provenant d'un ami : sa source est le needs.md de son Pod.
+        if (
+          this.activeNeed?.sourceUrl &&
+          this.activeNeed.sourceUrl !== this.sharedNeedsUrl
+        ) {
+          sourceItems.push({
+            uri: this.activeNeed.sourceUrl,
+            title: this.activeNeed.sourceName
+              ? `${strings.sharedNeeds} — ${this.activeNeed.sourceName}`
+              : strings.sharedNeeds
           })
         }
 

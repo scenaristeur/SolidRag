@@ -106,7 +106,8 @@ export default {
     url: { type: String, default: '' },
     content: { type: String, default: '' },
     loading: { type: Boolean, default: false },
-    error: { type: String, default: '' }
+    error: { type: String, default: '' },
+    publicResource: { type: Boolean, default: false }
   },
   emits: ['close'],
   data () {
@@ -167,7 +168,9 @@ export default {
 
       this.previewLoading = true
       try {
-        const blob = await readFileBlobInPod(this.url)
+        const blob = await readFileBlobInPod(this.url, {
+          public: this.publicResource
+        })
         this.blobUrl = URL.createObjectURL(blob)
       } catch (error) {
         this.previewError = this.$t('viewer.loadError', {

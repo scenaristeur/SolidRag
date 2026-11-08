@@ -1,7 +1,7 @@
 import { createStore } from 'vuex'
 import i18n from '../i18n'
 import { getSessionInfo } from '../services/solid'
-import { fetchWebIdDisplayName } from '../services/profile'
+import { clearProfileCache, fetchWebIdDisplayName } from '../services/profile'
 import { getWebIdDisplayName } from '../utils/webid'
 import {
   getSharedNeedsUrl,
@@ -9,6 +9,7 @@ import {
   saveSharedNeedsToPod,
   syncSharedNeedsToAlbert
 } from '../services/needs'
+import { loadFriendDiscovery } from '../services/friends'
 
 const ACTIVE_NEED_KEY = 'solid-active-need'
 const PERSONAL_NEEDS_KEY = 'solid-personal-needs'
@@ -107,6 +108,12 @@ export default createStore({
       count: 0,
       syncedAt: ''
     },
+    friends: [],
+    friendNeeds: [],
+    friendResources: [],
+    discoveryLoadedAt: '',
+    discoveryLoading: false,
+    discoveryError: '',
     shareError: '',
     loading: false
   },
@@ -153,14 +160,38 @@ export default createStore({
     SET_SHARE_ERROR (state, message) {
       state.shareError = message
     },
+    SET_DISCOVERY (state, { friends = [], needs = [], resources = [], loadedAt = '' }) {
+      state.friends = friends
+      state.friendNeeds = needs
+      state.friendResources = resources
+      state.discoveryLoadedAt = loadedAt
+    },
+    SET_DISCOVERY_LOADING (state, loading) {
+      state.discoveryLoading = loading
+    },
+    SET_DISCOVERY_ERROR (state, message) {
+      state.discoveryError = message
+    },
+    CLEAR_DISCOVERY (state) {
+      state.friends = []
+      state.friendNeeds = []
+      state.friendResources = []
+      state.discoveryLoadedAt = ''
+      state.discoveryLoading = false
+      state.discoveryError = ''
+    },
     SET_LOADING (state, loading) {
       state.loading = loading
     }
   },
   actions: {
-    async login ({ commit }, session) {
+    async login ({ commit, state }, session) {
       commit('SET_SOLID_SESSION', session)
       const webId = session?.webId || session?.info?.webId
+      if (state.user?.webId && state.user.webId !== webId) {
+        commit('CLEAR_DISCOVERY')
+        clearProfileCache()
+      }
       // L'utilisateur provient de la session/des infos fournies par la vue
       commit('SET_USER', {
         id: webId,
@@ -172,6 +203,8 @@ export default createStore({
       commit('SET_SOLID_SESSION', null)
       commit('SET_USER', null)
       commit('SET_ACTIVE_NEED', null)
+      commit('CLEAR_DISCOVERY')
+      clearProfileCache()
     },
     async loadNeeds ({ commit }) {
       commit('SET_LOADING', true)
@@ -261,6 +294,30 @@ export default createStore({
         throw result.error
       }
       return result
+    },
+    async loadDiscovery ({ commit, state }, { force = false } = {}) {
+      if (!force && state.discoveryLoadedAt) {
+        const age = Date.now() - Date.parse(state.discoveryLoadedAt)
+        if (age >= 0 && age < 5 * 60 * 1000) return
+      }
+
+      const info = getSessionInfo()
+      if (!info.isLoggedIn || !info.webId) {
+        commit('SET_DISCOVERY_ERROR', t('loginRequired'))
+        return
+      }
+
+      commit('SET_DISCOVERY_LOADING', true)
+      commit('SET_DISCOVERY_ERROR', '')
+      try {
+        const result = await loadFriendDiscovery(info.webId)
+        commit('SET_DISCOVERY', result)
+      } catch (error) {
+        console.warn('Chargement de la découverte impossible :', error.message)
+        commit('SET_DISCOVERY_ERROR', error.message || String(error))
+      } finally {
+        commit('SET_DISCOVERY_LOADING', false)
+      }
     }
   },
   getters: {
@@ -271,6 +328,12 @@ export default createStore({
     activeNeed: (state) => state.activeNeed,
     sharedNeedsUrl: (state) => state.sharedNeedsUrl,
     sharedNeedsSync: (state) => state.sharedNeedsSync,
-    shareError: (state) => state.shareError
+    shareError: (state) => state.shareError,
+    friends: (state) => state.friends,
+    friendNeeds: (state) => state.friendNeeds,
+    friendResources: (state) => state.friendResources,
+    discoveryLoadedAt: (state) => state.discoveryLoadedAt,
+    discoveryLoading: (state) => state.discoveryLoading,
+    discoveryError: (state) => state.discoveryError
   }
 })
