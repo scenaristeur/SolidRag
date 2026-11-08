@@ -19,6 +19,7 @@
         </router-link>
         <router-link to="/index">{{ $t('app.nav.index') }}</router-link>
         <router-link to="/coherence">{{ $t('app.nav.coherence') }}</router-link>
+        <router-link to="/search">{{ $t('app.nav.search') }}</router-link>
       </nav>
 
       <div class="language-switcher">

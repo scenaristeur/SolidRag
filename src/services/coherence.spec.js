@@ -1,11 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   analyzeFiles,
+  analyzePod,
   contentSimilarity,
   hashContent,
   levenshtein,
   titleSimilarity
 } from './coherence'
+
+const mocks = vi.hoisted(() => ({
+  getPodRoot: vi.fn(),
+  listContainer: vi.fn(),
+  readFileInPod: vi.fn()
+}))
+
+vi.mock('./solid', () => ({
+  getPodRoot: mocks.getPodRoot,
+  listContainer: mocks.listContainer,
+  readFileInPod: mocks.readFileInPod
+}))
 
 function file (name, containerUrl, title, body) {
   return {
@@ -19,6 +32,12 @@ function file (name, containerUrl, title, body) {
 }
 
 describe('cohérence du Pod', () => {
+  beforeEach(() => {
+    mocks.getPodRoot.mockReset()
+    mocks.listContainer.mockReset()
+    mocks.readFileInPod.mockReset()
+  })
+
   it('calcule un hash déterministe', () => {
     expect(hashContent('bonjour')).toBe(hashContent('bonjour'))
     expect(hashContent('bonjour')).not.toBe(hashContent('bonsoir'))
@@ -65,5 +84,40 @@ describe('cohérence du Pod', () => {
     ])
 
     expect(suggestions[0].type).toBe('same-name')
+  })
+
+  it('analyse un Pod et signale la progression', async () => {
+    mocks.getPodRoot.mockResolvedValue('https://pod.example/')
+    mocks.listContainer.mockImplementation(async (url) => {
+      if (url === 'https://pod.example/') {
+        return [
+          {
+            url: 'https://pod.example/a.md',
+            name: 'a.md',
+            isContainer: false
+          },
+          {
+            url: 'https://pod.example/b.md',
+            name: 'b.md',
+            isContainer: false
+          }
+        ]
+      }
+      return []
+    })
+    mocks.readFileInPod.mockImplementation(async (url) => {
+      if (url.endsWith('a.md')) return '---\nname: Projet\n---\n\nUn film sur les canelés.'
+      return '---\nname: Projet\n---\n\nUn film sur les canelés.'
+    })
+
+    const progress = []
+    const result = await analyzePod({
+      onProgress: (value) => progress.push(value)
+    })
+
+    expect(result.counts.files).toBe(2)
+    expect(result.suggestions[0].type).toBe('duplicate')
+    expect(progress).toHaveLength(2)
+    expect(progress[1]).toMatchObject({ current: 2, total: 2 })
   })
 })

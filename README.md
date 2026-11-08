@@ -11,7 +11,11 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Création de dossiers et déplacement vers n'importe quel dossier (sélecteur de dossier)
 - Presse-papiers **Couper / Copier / Coller** (copier = créer un fork)
 - Déplacement avec réindexation Albert automatique ou signalement explicite si l'index doit être mis à jour
-- Filtrage, tri et affichage des métadonnées (date de modification, taille)
+- Glisser-déposer d'un fichier vers un dossier du Pod
+- Multi-sélection et suppression groupée de ressources
+- Renommage et suppression récursive de dossiers, avec réindexation Albert best-effort et avertissements explicites
+- Filtrage, tri par nom / date / taille / type (croissant ou décroissant) et affichage des métadonnées
+- Vues liste et grille, avec vignettes des images
 - Formulaires de création / modification / fork / déplacement en modales
 - Création et publication de documents Markdown avec frontmatter YAML-LD
 - Modification d'un document et réindexation automatique
@@ -29,6 +33,10 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Interface de chat avec Albert RAG
 - Interface bilingue FR/EN avec sélecteur de langue persistant
 - Recherche sémantique/hybride/lexicale dans les documents publiés
+- Élargissement des candidats (20–50), déduplication par document puis re-ranking Albert (`openweight-rerank`)
+- Réglage « Reclasser les résultats » activé par défaut
+- Filtre de pertinence LLM après re-ranking (`openweight-small`), réglage « Filtrer par pertinence (LLM) » activé par défaut
+- Un document long ne peut plus monopoliser les résultats : un seul chunk par document est conservé avant classement
 - Réglages de pertinence : mode direct ou étendu, nombre de documents
 - Filtres par auteur, URI ou date
 - Génération de réponses synthétiques avec sources cliquables
@@ -83,6 +91,14 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Aucune action automatique : l'utilisateur garde le contrôle
 - Aperçu du contenu de chaque ressource signalée
 
+### 8. Recherche globale
+- Page **Recherche**
+- Recherche dans les noms de fichiers du Pod
+- Recherche dans le contenu indexé Albert
+- Historique des recherches récentes
+- Ouverture des résultats dans le visualiseur
+- Contact direct des auteurs depuis les résultats
+
 ## Architecture
 
 ### Technologies utilisées
@@ -109,6 +125,7 @@ src/
 │   ├── notifications.js # File de notifications (toasts)
 │   ├── sharing.js       # Partage ciblé WAC/ACP
 │   ├── suggestions.js   # Suggestions de contacts à partir des besoins
+│   ├── search.js        # Recherche globale (Pod + Albert)
 │   └── solid.js         # Accès au Pod Solid (session, conteneurs, CRUD)
 ├── views/               # Vues de l'application
 ├── store/               # Gestion d'état Vuex
@@ -143,7 +160,8 @@ Le proxy expose les routes suivantes :
 | Route | Rôle |
 |---|---|
 | `GET /v1/collections/ensure` | Crée si besoin et renvoie la collection privée du projet |
-| `POST /v1/search` | Recherche RAG, filtrée via `collection_ids` |
+| `POST /v1/search` | Recherche RAG, filtrée via `collection_ids`, avec déduplication, re-ranking et filtre de pertinence optionnels |
+| `POST /v1/rerank` | Re-ranking des résultats via `openweight-rerank` |
 | `POST /v1/chat/completions` | Génération de la réponse avec le contexte |
 | `POST /v1/documents` | Indexation d'un document Markdown dans la collection |
 | `POST /v1/documents/unpublish` | Retrait d'un document de la collection, sans toucher au Pod |
@@ -310,7 +328,8 @@ npm run test:watch
 ## Tests d'intégration du proxy
 
 Le proxy Express est testé avec le lanceur natif de Node (`node --test`) :
-santé, jeton, CORS, validation des payloads et limitation de débit.
+santé, jeton, CORS, validation des payloads, limitation de débit,
+déduplication par document, re-ranking et filtre de pertinence.
 
 ```bash
 npm run test:proxy
@@ -325,7 +344,8 @@ npm run test:all
 ## Tests E2E (Playwright)
 
 Les tests d'interface utilisateur sont écrits avec [Playwright](https://playwright.dev).
-Ils couvrent la navigation, la gestion des besoins, le Pod Solid et le chat RAG.
+Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
+multi-sélection, glisser-déposer, dossiers, tri et vue grille) et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)
@@ -347,6 +367,82 @@ npm run test:e2e:headed
 
 Le rapport HTML des résultats est généré dans `playwright-report/` et consultable
 avec `npx playwright show-report`.
+
+## Tests live (services réels)
+
+En plus des tests mockés, quatre suites optionnelles utilisent de vrais
+services. Elles ne sont **pas** lancées par défaut ni dans la CI.
+
+### 1. Proxy + Albert + Pod réels
+
+```bash
+npm run test:live
+```
+
+Cette suite :
+
+- crée une **collection Albert temporaire** unique ;
+- indexe un document de test ;
+- vérifie la recherche réelle ;
+- réindexe le document et vérifie le remplacement ;
+- **écrit un document sur le Pod Solid réel** via le token OAuth ;
+- l'indexe dans Albert via le proxy réel ;
+- vérifie qu'il est retrouvé ;
+- vérifie le re-ranking réel ;
+- vérifie que le filtre LLM écarte un document musical hors sujet pour
+  une question sur la nourriture ;
+- nettoie le Pod et la collection Albert.
+
+Prérequis : `ALBERT_API_KEY`, `SOLID_RAG_TOKEN_IDENTIFIER` et
+`SOLID_RAG_TOKEN_SECRET` dans `.env`.
+
+> ⚠️ Ne jamais préfixer les secrets par `VITE_`. Vite exposerait le secret
+> dans le bundle navigateur. Les variables de test sont volontairement
+> nommées `SOLID_RAG_TOKEN_*`, sans préfixe `VITE_`.
+
+### 2. E2E navigateur + Albert réel
+
+```bash
+npm run test:e2e:live
+```
+
+Cette suite :
+
+- lance Vite en mode **Solid mock** et le proxy réel ;
+- crée une collection Albert temporaire ;
+- crée un document via l'interface Pod ;
+- vérifie qu'il est indexé et retrouvé dans le chat réel ;
+- nettoie la collection.
+
+Prérequis : `ALBERT_API_KEY` dans `.env`.
+
+### 3. Solid réel en écriture
+
+```bash
+npm run test:live:solid:write
+```
+
+Cette suite :
+
+- obtient un token OAuth `client_credentials` ;
+- crée un conteneur temporaire sur le Pod réel ;
+- écrit, liste, lit et met à jour un document Markdown ;
+- supprime le document et le conteneur.
+
+Prérequis : `SOLID_RAG_TOKEN_IDENTIFIER` et `SOLID_RAG_TOKEN_SECRET`.
+
+### 4. Solid réel en lecture seule
+
+```bash
+npm run test:live:solid
+```
+
+Cette suite liste et lit un conteneur public Solid réel, sans écriture.
+Conteneur par défaut : `https://spoggy32.solidcommunity.net/public/`.
+Il peut être changé avec `SOLID_LIVE_PUBLIC_CONTAINER`.
+
+> Les tests authentifiés en écriture sur un Pod réel nécessitent un Pod de test
+> et des identifiants OIDC dédiés ; ils ne sont pas inclus par défaut.
 
 ## Intégration continue
 

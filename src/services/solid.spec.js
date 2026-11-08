@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
   getUrlAll: vi.fn(),
   getContainedResourceUrlAll: vi.fn(),
   getDatetime: vi.fn(),
-  getInteger: vi.fn()
+  getInteger: vi.fn(),
+  getFile: vi.fn()
 }))
 
 vi.mock('@inrupt/solid-client', () => ({
@@ -16,7 +17,7 @@ vi.mock('@inrupt/solid-client', () => ({
   getContainedResourceUrlAll: mocks.getContainedResourceUrlAll,
   getDatetime: mocks.getDatetime,
   getInteger: mocks.getInteger,
-  getFile: vi.fn(),
+  getFile: mocks.getFile,
   saveFileInContainer: vi.fn(),
   isContainer: vi.fn(),
   getSourceUrl: vi.fn()
@@ -37,6 +38,9 @@ vi.mock('@inrupt/solid-client-authn-browser', () => ({
 let getPodRoot
 let discoverOidcIssuer
 let listContainer
+let readFileBlobInPod
+let writeBlobAtUrl
+let deleteContainerInPod
 let session
 
 beforeAll(async () => {
@@ -46,6 +50,9 @@ beforeAll(async () => {
   getPodRoot = solid.getPodRoot
   discoverOidcIssuer = solid.discoverOidcIssuer
   listContainer = solid.listContainer
+  readFileBlobInPod = solid.readFileBlobInPod
+  writeBlobAtUrl = solid.writeBlobAtUrl
+  deleteContainerInPod = solid.deleteContainerInPod
   session = solid.session
 })
 
@@ -157,5 +164,88 @@ describe('lecture du profil Solid (API v4)', () => {
       'https://pod.example/public/',
       { cache: 'no-store' }
     )
+  })
+
+  it('lit un fichier binaire', async () => {
+    const blob = new Blob(['abc'], { type: 'text/plain' })
+    mocks.getFile.mockResolvedValue(blob)
+
+    await expect(
+      readFileBlobInPod('https://pod.example/file.txt')
+    ).resolves.toBe(blob)
+  })
+
+  it('écrit un blob à une URL précise', async () => {
+    session.fetch.mockResolvedValue({
+      ok: true,
+      status: 201,
+      statusText: 'Created'
+    })
+    const blob = new Blob(['abc'])
+
+    await writeBlobAtUrl(
+      'https://pod.example/file.bin',
+      blob,
+      'application/octet-stream'
+    )
+
+    expect(session.fetch).toHaveBeenCalledWith(
+      'https://pod.example/file.bin',
+      expect.objectContaining({
+        method: 'PUT',
+        body: blob
+      })
+    )
+  })
+
+  it('signale une écriture binaire impossible', async () => {
+    session.fetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Server Error'
+    })
+
+    await expect(
+      writeBlobAtUrl('https://pod.example/file.bin', new Blob(['abc']))
+    ).rejects.toThrow(/Écriture impossible/)
+  })
+
+  it('supprime un conteneur avec un DELETE authentifié et un slash final', async () => {
+    session.fetch.mockResolvedValue({
+      ok: true,
+      status: 204,
+      statusText: 'No Content'
+    })
+
+    await deleteContainerInPod('https://pod.example/public')
+
+    expect(session.fetch).toHaveBeenCalledWith(
+      'https://pod.example/public/',
+      expect.objectContaining({ method: 'DELETE' })
+    )
+  })
+
+  it('tolère un conteneur déjà supprimé', async () => {
+    session.fetch.mockResolvedValue({
+      ok: false,
+      status: 404,
+      statusText: 'Not Found'
+    })
+
+    await expect(
+      deleteContainerInPod('https://pod.example/public/')
+    ).resolves.toBeUndefined()
+  })
+
+  it('signale une suppression de conteneur impossible', async () => {
+    session.fetch.mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Server Error'
+    })
+
+    await expect(
+      deleteContainerInPod('https://pod.example/public/')
+    ).rejects.toThrow(/Suppression impossible/)
   })
 })

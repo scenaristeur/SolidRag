@@ -17,6 +17,7 @@ export const messages = {
         inbox: 'Messages',
         index: 'Index',
         coherence: 'Cohérence',
+        search: 'Recherche',
         unread: '{count} message(s) non lu(s)',
         label: 'Navigation principale'
       },
@@ -52,6 +53,7 @@ export const messages = {
       profileNotFound: 'WebID introuvable dans le document de profil.',
       noOidcIssuer: 'Aucun oidcIssuer déclaré dans le WebID fourni.',
       writeFailed: 'Écriture impossible ({status} {statusText})',
+      deleteFailed: 'Suppression impossible ({status} {statusText})',
       loginRequired: 'Connectez-vous à votre Pod pour enregistrer un besoin.',
       needsPublishFailed: 'Publication Markdown impossible : {error}',
       needsIndexFailed: 'Indexation Albert impossible : {error}',
@@ -157,7 +159,27 @@ export const messages = {
         create: 'Créer un dossier',
         name: 'Nom du dossier :',
         placeholder: 'Exemple : projets',
-        submit: 'Créer le dossier'
+        submit: 'Créer le dossier',
+        actions: 'Actions pour le dossier {name}',
+        open: 'Ouvrir',
+        rename: 'Renommer le dossier',
+        renameTitle: 'Renommer le dossier',
+        renameLabel: 'Nouveau nom :',
+        renameSubmit: 'Renommer',
+        delete: 'Supprimer le dossier',
+        deleteConfirmTitle: 'Supprimer le dossier',
+        deleteConfirmMessage: 'Supprimer définitivement le dossier « {name} » et tout son contenu du Pod et d\'Albert ?',
+        renamed: 'Dossier renommé : {url}',
+        renameError: 'Impossible de renommer le dossier : {error}',
+        exists: 'Un dossier portant ce nom existe déjà.',
+        sameName: 'Le nouveau nom est identique au nom actuel.',
+        deleted: 'Dossier supprimé : {name}',
+        deleteError: 'Impossible de supprimer le dossier {name} : {error}',
+        deleteUnpublishFailed: 'Certaines ressources du dossier n\'ont pas pu être retirées d\'Albert ({count}).',
+        reindexWarning: 'Dossier renommé, mais la réindexation Albert de {count} fichier(s) a échoué : {error}',
+        reindexUnknown: 'Dossier renommé, mais le statut d\'indexation Albert n\'a pas pu être vérifié : {error}. Réindexez les fichiers si nécessaire.',
+        reindexed: 'Dossier renommé et {count} fichier(s) réindexé(s) dans Albert.',
+        notIndexed: 'Dossier renommé. Aucun fichier du dossier n\'était indexé dans Albert.'
       },
       upload: {
         action: 'Importer un fichier',
@@ -187,6 +209,37 @@ export const messages = {
         moved: 'Ressource déplacée : {url}',
         error: 'Impossible de déplacer {name} : {error}',
         readError: 'Impossible de lire la ressource à déplacer : {error}'
+      },
+      view: {
+        label: 'Affichage',
+        list: 'Vue liste',
+        grid: 'Vue grille'
+      },
+      sort: {
+        label: 'Trier par',
+        name: 'Nom',
+        date: 'Date',
+        size: 'Taille',
+        type: 'Type',
+        asc: 'Ordre croissant',
+        desc: 'Ordre décroissant'
+      },
+      selection: {
+        enter: 'Sélectionner des ressources',
+        exit: 'Quitter la sélection',
+        count: '{count} sélectionnée(s)',
+        selectAll: 'Tout sélectionner',
+        clear: 'Tout désélectionner',
+        delete: 'Supprimer la sélection',
+        confirmTitle: 'Supprimer la sélection',
+        confirmMessage: 'Supprimer définitivement {count} ressource(s) du Pod et d\'Albert ?',
+        deleted: '{count} ressource(s) supprimée(s).',
+        partial: '{deleted} ressource(s) supprimée(s), {failed} échec(s).',
+        indexWarning: 'Certaines ressources n\'ont pas pu être retirées d\'Albert ({count}).',
+        select: 'Sélectionner {name}'
+      },
+      drag: {
+        dropHere: 'Déposer dans {name}'
       },
       filter: {
         placeholder: 'Filtrer les ressources…',
@@ -281,6 +334,8 @@ export const messages = {
         methodSemantic: 'Sémantique',
         methodLexical: 'Lexicale',
         documents: 'Documents',
+        rerank: 'Reclasser les résultats',
+        llmFilter: 'Filtrer par pertinence (LLM)',
         filters: 'Filtres',
         hideFilters: 'Masquer les filtres',
         author: 'Auteur (WebID)',
@@ -478,6 +533,21 @@ export const messages = {
         'similar-content': 'Contenus très proches.'
       }
     },
+    search: {
+      title: 'Recherche globale',
+      subtitle: 'Recherchez dans les noms de fichiers de votre Pod et dans le contenu indexé Albert.',
+      placeholder: 'Rechercher un fichier ou un contenu…',
+      submit: 'Rechercher',
+      history: 'Recherches récentes :',
+      clearHistory: 'Effacer',
+      loginHint: 'Connectez-vous à votre Pod pour rechercher dans les noms de fichiers. La recherche de contenu reste disponible.',
+      filesTitle: 'Fichiers du Pod ({count})',
+      contentTitle: 'Contenu indexé ({count})',
+      noResults: 'Aucun résultat.',
+      loadError: 'Impossible de lancer la recherche : {error}',
+      view: 'Voir',
+      contact: 'Contacter'
+    },
     redirect: {
       title: 'Connexion en cours…',
       pending: 'Finalisation de l\'authentification Solid, veuillez patienter.',
@@ -514,6 +584,7 @@ export const messages = {
         inbox: 'Messages',
         index: 'Index',
         coherence: 'Coherence',
+        search: 'Search',
         unread: '{count} unread message(s)',
         label: 'Main navigation'
       },
@@ -549,6 +620,7 @@ export const messages = {
       profileNotFound: 'WebID not found in the profile document.',
       noOidcIssuer: 'No oidcIssuer declared in the provided WebID.',
       writeFailed: 'Write failed ({status} {statusText})',
+      deleteFailed: 'Delete failed ({status} {statusText})',
       loginRequired: 'Sign in to your Pod to save a need.',
       needsPublishFailed: 'Markdown publication failed: {error}',
       needsIndexFailed: 'Albert indexing failed: {error}',
@@ -654,7 +726,27 @@ export const messages = {
         create: 'Create a folder',
         name: 'Folder name:',
         placeholder: 'Example: projects',
-        submit: 'Create folder'
+        submit: 'Create folder',
+        actions: 'Actions for folder {name}',
+        open: 'Open',
+        rename: 'Rename folder',
+        renameTitle: 'Rename folder',
+        renameLabel: 'New name:',
+        renameSubmit: 'Rename',
+        delete: 'Delete folder',
+        deleteConfirmTitle: 'Delete folder',
+        deleteConfirmMessage: 'Permanently delete the folder “{name}” and all its contents from the Pod and Albert?',
+        renamed: 'Folder renamed: {url}',
+        renameError: 'Unable to rename the folder: {error}',
+        exists: 'A folder with this name already exists.',
+        sameName: 'The new name is the same as the current name.',
+        deleted: 'Folder deleted: {name}',
+        deleteError: 'Unable to delete the folder {name}: {error}',
+        deleteUnpublishFailed: 'Some resources in the folder could not be removed from Albert ({count}).',
+        reindexWarning: 'Folder renamed, but Albert reindexing failed for {count} file(s): {error}',
+        reindexUnknown: 'Folder renamed, but the Albert indexing status could not be checked: {error}. Reindex the files if needed.',
+        reindexed: 'Folder renamed and {count} file(s) reindexed in Albert.',
+        notIndexed: 'Folder renamed. No file in the folder was indexed in Albert.'
       },
       upload: {
         action: 'Upload a file',
@@ -684,6 +776,37 @@ export const messages = {
         moved: 'Resource moved: {url}',
         error: 'Unable to move {name}: {error}',
         readError: 'Unable to read the resource to move: {error}'
+      },
+      view: {
+        label: 'Display',
+        list: 'List view',
+        grid: 'Grid view'
+      },
+      sort: {
+        label: 'Sort by',
+        name: 'Name',
+        date: 'Date',
+        size: 'Size',
+        type: 'Type',
+        asc: 'Ascending order',
+        desc: 'Descending order'
+      },
+      selection: {
+        enter: 'Select resources',
+        exit: 'Exit selection',
+        count: '{count} selected',
+        selectAll: 'Select all',
+        clear: 'Clear selection',
+        delete: 'Delete selection',
+        confirmTitle: 'Delete selection',
+        confirmMessage: 'Permanently delete {count} resource(s) from the Pod and Albert?',
+        deleted: '{count} resource(s) deleted.',
+        partial: '{deleted} resource(s) deleted, {failed} failed.',
+        indexWarning: 'Some resources could not be removed from Albert ({count}).',
+        select: 'Select {name}'
+      },
+      drag: {
+        dropHere: 'Drop into {name}'
       },
       filter: {
         placeholder: 'Filter resources…',
@@ -778,6 +901,8 @@ export const messages = {
         methodSemantic: 'Semantic',
         methodLexical: 'Lexical',
         documents: 'Documents',
+        rerank: 'Rerank results',
+        llmFilter: 'Filter by relevance (LLM)',
         filters: 'Filters',
         hideFilters: 'Hide filters',
         author: 'Author (WebID)',
@@ -974,6 +1099,21 @@ export const messages = {
         'similar-title': 'Very similar titles.',
         'similar-content': 'Very similar content.'
       }
+    },
+    search: {
+      title: 'Global search',
+      subtitle: 'Search your Pod file names and the content indexed in Albert.',
+      placeholder: 'Search a file or content…',
+      submit: 'Search',
+      history: 'Recent searches:',
+      clearHistory: 'Clear',
+      loginHint: 'Sign in to your Pod to search file names. Content search remains available.',
+      filesTitle: 'Pod files ({count})',
+      contentTitle: 'Indexed content ({count})',
+      noResults: 'No result.',
+      loadError: 'Unable to run the search: {error}',
+      view: 'View',
+      contact: 'Contact'
     },
     redirect: {
       title: 'Signing in…',

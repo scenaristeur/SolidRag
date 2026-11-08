@@ -50,4 +50,20 @@ test.describe('Navigateur de Pod mobile', () => {
     await page.keyboard.press('Escape')
     await expect(viewer).toBeHidden()
   })
+
+  test('propose le tri, la vue grille et la sélection sur mobile', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    await expect(page.getByLabel('Trier par')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Vue grille' }).click()
+    await expect(page.locator('.entry-list.grid-view')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sélectionner des ressources' }).click()
+    await expect(page.locator('.selection-bar')).toBeVisible()
+
+    const item = page.locator('.entry-item', { hasText: 'hello.txt' })
+    await item.locator('.entry-row').click()
+    await expect(page.locator('.selection-bar')).toContainText('1 sélectionnée')
+  })
 })

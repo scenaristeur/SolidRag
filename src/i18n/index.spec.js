@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
+import i18n, {
+  applyDocumentMetadata,
   LOCALE_STORAGE_KEY,
   persistLocale,
   resolveInitialLocale,
@@ -62,5 +63,28 @@ describe('i18n', () => {
     persistLocale('de')
 
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('applique les métadonnées du document selon la langue', () => {
+    i18n.global.locale = 'fr'
+
+    const description = document.createElement('meta')
+    description.name = 'description'
+    document.head.appendChild(description)
+
+    const manifest = document.createElement('link')
+    manifest.rel = 'manifest'
+    document.head.appendChild(manifest)
+
+    applyDocumentMetadata()
+
+    expect(document.documentElement.lang).toBe('fr')
+    expect(document.title).toBe('Solid-Albert Bridge')
+    expect(description.getAttribute('content'))
+      .toBe(messages.fr.app.description)
+    expect(manifest.getAttribute('href')).toBe('/manifest.fr.webmanifest')
+
+    description.remove()
+    manifest.remove()
   })
 })

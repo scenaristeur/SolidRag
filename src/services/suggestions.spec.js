@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest'
-import { buildSuggestions } from './suggestions'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildSuggestions, getContactSuggestions } from './suggestions'
+
+const mocks = vi.hoisted(() => ({
+  searchAlbert: vi.fn(),
+  fetchWebIdDisplayName: vi.fn()
+}))
+
+vi.mock('./albert', () => ({
+  searchAlbert: mocks.searchAlbert
+}))
+
+vi.mock('./profile', () => ({
+  fetchWebIdDisplayName: mocks.fetchWebIdDisplayName
+}))
 
 const documents = [
   { uri: 'https://pod/a1.md', title: 'Cuisine', author: 'https://pod/alice' },
@@ -22,6 +35,11 @@ const needs = [
 ]
 
 describe('buildSuggestions', () => {
+  beforeEach(() => {
+    mocks.searchAlbert.mockReset()
+    mocks.fetchWebIdDisplayName.mockReset()
+  })
+
   it('regroupe les documents par auteur et exclut l’utilisateur courant', () => {
     const suggestions = buildSuggestions({
       documents,
@@ -63,5 +81,41 @@ describe('buildSuggestions', () => {
     expect(suggestions).toHaveLength(1)
     expect(suggestions[0].documents).toHaveLength(1)
     expect(suggestions[0].needs).toHaveLength(1)
+  })
+
+  it('recherche des documents et résout les noms des auteurs', async () => {
+    mocks.searchAlbert.mockResolvedValue({
+      data: [{
+        chunk: {
+          content: '---\nname: Recettes\nuri: https://pod/recettes.md\nauthor: https://pod/alice\n---\n\nRecettes de canelés.'
+        }
+      }]
+    })
+    mocks.fetchWebIdDisplayName.mockResolvedValue('Alice')
+
+    const suggestions = await getContactSuggestions({
+      query: 'canelés',
+      excludeWebId: 'https://pod/me'
+    })
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0]).toMatchObject({
+      webId: 'https://pod/alice',
+      name: 'Alice'
+    })
+    expect(suggestions[0].documents[0].title).toBe('Recettes')
+  })
+
+  it('retombe sur les besoins partagés si Albert est indisponible', async () => {
+    mocks.searchAlbert.mockRejectedValue(new Error('offline'))
+    mocks.fetchWebIdDisplayName.mockResolvedValue('Carol')
+
+    const suggestions = await getContactSuggestions({
+      query: 'recette canelés',
+      sharedNeeds: needs
+    })
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0].name).toBe('Carol')
   })
 })

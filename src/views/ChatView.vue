@@ -100,6 +100,20 @@
         </select>
       </div>
 
+      <div class="setting setting-checkbox">
+        <label>
+          <input type="checkbox" v-model="settings.rerank" />
+          {{ $t('chat.settings.rerank') }}
+        </label>
+      </div>
+
+      <div class="setting setting-checkbox">
+        <label>
+          <input type="checkbox" v-model="settings.llmFilter" />
+          {{ $t('chat.settings.llmFilter') }}
+        </label>
+      </div>
+
       <button
         type="button"
         class="btn btn-sm btn-outline"
@@ -378,6 +392,8 @@ export default {
         relevance: 'extended',
         method: 'hybrid',
         limit: 5,
+        rerank: true,
+        llmFilter: true,
         author: '',
         uri: '',
         date: ''
@@ -704,7 +720,9 @@ export default {
 
           const searchOptions = {
             method: this.settings.method,
-            limit: this.settings.limit
+            limit: this.settings.limit,
+            rerank: this.settings.rerank,
+            llm_filter: this.settings.llmFilter
           }
           const metadataFilters = this.buildMetadataFilters()
           if (metadataFilters) {
@@ -1137,6 +1155,19 @@ export default {
   color: #495057;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.setting-checkbox {
+  justify-content: flex-end;
+}
+
+.setting-checkbox label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.85rem;
 }
 
 .chat-settings select,

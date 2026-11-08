@@ -19,6 +19,8 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Panneau de sources repliable dans le chat.
 - [x] Visualiseur de document dans le chat (sources et liens cités).
 - [x] Filtrage des sources réellement citées et remplacement des « Document N » par les titres.
+- [x] Élargissement des candidats et re-ranking Albert (`openweight-rerank`).
+- [x] Déduplication par document et filtre de pertinence LLM (`openweight-small`) pour corriger la domination des documents longs.
 - [x] Suggestions de contacts à partir du besoin actif.
 - [x] Messages d'erreur orientés utilisateur (`getUserFacingError`).
 - [x] Mode clair / sombre avec préférence système et mémorisation.
@@ -32,7 +34,11 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Réindexation automatique après déplacement, ou signalement si l'index doit être mis à jour.
 - [x] Upload binaire et aperçus (images, PDF, audio, vidéo).
 - [x] Partage ciblé d'une ressource avec un WebID (WAC/ACP).
-- [x] Filtre, tri alphabétique et métadonnées (date, taille).
+- [x] Filtre, tri par nom / date / taille / type (croissant ou décroissant) et métadonnées.
+- [x] Multi-sélection et suppression groupée.
+- [x] Glisser-déposer d'un fichier vers un dossier.
+- [x] Renommage et suppression récursive de dossiers (copie/suppression, réindexation Albert best-effort).
+- [x] Vue grille avec vignettes des images.
 - [x] Visualiseur de document intégré.
 - [x] Interface mobile-first : lignes tactiles, FAB, bottom sheets, modales.
 - [x] Saisie du WebID dans l'interface.
@@ -64,6 +70,12 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Suggestions de réorganisation sans action automatique.
 - [x] Aperçu du contenu des ressources signalées.
 
+### Recherche globale
+- [x] Recherche dans les noms de fichiers du Pod.
+- [x] Recherche dans le contenu indexé Albert.
+- [x] Historique des recherches.
+- [x] Ouverture des résultats dans le visualiseur et contact des auteurs.
+
 ### Qualité
 - [x] Tests unitaires, tests d'intégration du proxy, tests E2E.
 - [x] CI GitHub Actions.
@@ -71,50 +83,36 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 
 ## Prochaines étapes — P1
 
-### 1. Navigateur de Pod avancé
-- [ ] Multi-sélection et suppression groupée.
-- [ ] Glisser-déposer pour déplacer un fichier.
-- [ ] Renommage et suppression de dossiers.
-- [ ] Tri par date, taille, type.
-- [ ] Vue grille avec vignettes pour les images.
-**Faisabilité : élevée. Complexité : moyenne.**
-
-### 2. Recherche globale
-- [ ] Recherche dans les noms de fichiers du Pod.
-- [ ] Recherche dans le contenu via Albert.
-- [ ] Historique des recherches.
-**Faisabilité : élevée. Complexité : moyenne.**
-
-### 3. Index Albert avancé
+### 1. Index Albert avancé
 - [ ] Réindexation planifiée (à l'ouverture ou périodique).
 - [ ] Réindexation d'un sous-dossier uniquement.
 - [ ] Comparaison fine du contenu (hash) plutôt que la seule date.
 - [ ] Historique des réindexations.
 **Faisabilité : élevée. Complexité : moyenne.**
 
-### 4. Mode hors ligne avancé
+### 2. Mode hors ligne avancé
 - [ ] Mise en cache des listes et documents récents.
 - [ ] File d'attente des écritures hors ligne.
 **Faisabilité : moyenne. Complexité : élevée.** Les conflits d'écriture Solid
 doivent être gérés explicitement.
 
-### 5. Multi-Pod / multi-compte
+### 3. Multi-Pod / multi-compte
 - [ ] Changer de Pod sans perdre les besoins locaux.
 - [ ] Comparer les documents de plusieurs Pods.
 **Faisabilité : élevée. Complexité : moyenne.**
 
-### 6. Nouvelles langues
+### 4. Nouvelles langues
 - [ ] Ajouter l'espagnol, l'allemand, etc. via `src/i18n/messages.js`.
 **Faisabilité : élevée. Complexité : faible.**
 
-### 7. Sécurité et modération
+### 5. Sécurité et modération
 - [ ] Bloquer un expéditeur (filtre local des inbox).
 - [ ] Signaler un message.
 - [ ] Limiter la taille des messages et le rate limiting côté Pod.
 **Faisabilité : moyenne. Complexité : moyenne.** Dépend des ACL et des
 politiques du fournisseur de Pod.
 
-### 8. Notifications email
+### 6. Notifications email
 **Hors périmètre actuel.** Nécessite un service serveur avec consentement et
 stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
 
@@ -136,9 +134,8 @@ stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
 
 ## Prochaines priorités recommandées
 
-1. **Navigateur de Pod avancé** — multi-sélection, glisser-déposer, dossiers.
-2. **Recherche globale** — noms de fichiers + contenu Albert.
-3. **Index Albert avancé** — réindexation planifiée et par sous-dossier.
-4. **Mode hors ligne** — cache et file d'attente.
-5. **Multi-Pod** — changer de Pod et comparer les corpus.
-6. **Modération** — blocage, signalement, rate limiting.
+1. **Index Albert avancé** — réindexation planifiée et par sous-dossier.
+2. **Mode hors ligne** — cache et file d'attente.
+3. **Multi-Pod** — changer de Pod et comparer les corpus.
+4. **Nouvelles langues** — espagnol, allemand, etc.
+5. **Modération** — blocage, signalement, rate limiting.

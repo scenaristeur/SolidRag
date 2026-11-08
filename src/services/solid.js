@@ -609,6 +609,54 @@ export async function ensureContainer (containerUrl) {
 }
 
 /**
+ * Supprime un conteneur et tout son contenu du Pod.
+ *
+ * Inrupt `deleteFile` retire le slash final de l'URL, ce qui transforme la
+ * suppression d'un conteneur en 404. On passe donc par un `fetch` authentifié
+ * direct avec l'URL terminée par « / ».
+ *
+ * @param {string} containerUrl - URL du conteneur à supprimer.
+ */
+export async function deleteContainerInPod (containerUrl) {
+  const normalized = containerUrl.endsWith('/') ? containerUrl : `${containerUrl}/`
+
+  if (IS_MOCK) {
+    if (!mockState.loggedIn) {
+      throw new Error(t('notConnected'))
+    }
+
+    const trimmedUrl = normalized.replace(/\/+$/, '')
+    const parentUrl = trimmedUrl.slice(0, trimmedUrl.lastIndexOf('/') + 1)
+
+    if (parentUrl === MOCK_POD_ROOT) {
+      const index = MOCK_STORAGE.findIndex((container) => container.url === normalized)
+      if (index !== -1) MOCK_STORAGE.splice(index, 1)
+    } else if (MOCK_FILES[parentUrl]) {
+      MOCK_FILES[parentUrl] = MOCK_FILES[parentUrl]
+        .filter((item) => item.url !== normalized)
+    }
+
+    // Supprime aussi toutes les entrées du conteneur et de ses descendants.
+    for (const key of Object.keys(MOCK_FILES)) {
+      if (key === normalized || key.startsWith(normalized)) {
+        delete MOCK_FILES[key]
+      }
+    }
+    return
+  }
+
+  const response = await freshFetch(normalized, { method: 'DELETE' })
+
+  // 404/410 : le conteneur a déjà disparu, le résultat attendu est atteint.
+  if (!response.ok && ![404, 410].includes(response.status)) {
+    throw new Error(t('deleteFailed', {
+      status: response.status,
+      statusText: response.statusText
+    }))
+  }
+}
+
+/**
  * Supprime un fichier du Pod.
  * @param {string} fileUrl - URL complète de la ressource à supprimer.
  */
@@ -645,5 +693,6 @@ export default {
   writeFileAtUrl,
   writeBlobAtUrl,
   deleteFileInPod,
+  deleteContainerInPod,
   ensureContainer
 }

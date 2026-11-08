@@ -139,3 +139,23 @@ test('POST /v1/documents/unpublish exige un fileName', async () => {
   assert.equal(response.status, 400)
   assert.match((await response.json()).error, /fileName/)
 })
+
+test('POST /v1/rerank exige une requête et des documents', async () => {
+  const noQuery = await request('/v1/rerank', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({})
+  })
+
+  assert.equal(noQuery.status, 400)
+  assert.match((await noQuery.json()).error, /query/)
+
+  const noDocuments = await request('/v1/rerank', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: 'test' })
+  })
+
+  assert.equal(noDocuments.status, 400)
+  assert.match((await noDocuments.json()).error, /documents/)
+})

@@ -63,7 +63,7 @@ test.describe('Interface anglaise', () => {
 
     await expect(page.getByRole('heading', { level: 2, name: 'RAG Chat with Albert' })).toBeVisible()
     await expect(page.getByText(/Hello! I am your RAG assistant/)).toBeVisible()
-    await expect(page.getByLabel('Relevance')).toHaveValue('extended')
+    await expect(page.getByLabel('Relevance', { exact: true })).toHaveValue('extended')
     await expect(page.getByLabel('Method')).toHaveValue('hybrid')
     await expect(page.getByLabel('Documents')).toHaveValue('5')
     await expect(page.getByPlaceholder('Ask your question...')).toBeVisible()

@@ -4,6 +4,15 @@ const cors = require('cors')
 const axios = require('axios')
 const helmet = require('helmet')
 const rateLimit = require('express-rate-limit')
+const {
+  getCandidateLimit,
+  buildRerankDocuments,
+  dedupeResultsByDocument,
+  buildCandidateSummaries,
+  buildFilterPrompt,
+  parseFilterIndices,
+  reorderResults
+} = require('./rerank')
 
 const app = express()
 const PORT = process.env.PORT || 8787
@@ -11,6 +20,8 @@ const PORT = process.env.PORT || 8787
 const ALBERT_API_URL = process.env.ALBERT_API_URL || 'https://albert.api.etalab.gouv.fr/v1/'
 const ALBERT_API_KEY = process.env.ALBERT_API_KEY
 const ALBERT_MODEL = process.env.ALBERT_MODEL || 'openweight-medium'
+const ALBERT_RERANK_MODEL = process.env.ALBERT_RERANK_MODEL || 'openweight-rerank'
+const ALBERT_FILTER_MODEL = process.env.ALBERT_FILTER_MODEL || 'openweight-small'
 
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)
@@ -28,6 +39,7 @@ const PROXY_MESSAGES = {
     tooMany: 'Trop de requêtes, réessayez plus tard.',
     messagesRequired: 'Le champ "messages" (non vide) est requis.',
     queryRequired: 'Le champ "query" est requis.',
+    documentsRequired: 'Le champ "documents" (tableau non vide) est requis.',
     contentRequired: 'Le champ "content" (non vide) est requis.',
     fileNameRequired: 'Le champ "fileName" est requis.',
     upstreamUnreachable: 'Impossible de joindre l\'API Albert',
@@ -39,6 +51,7 @@ const PROXY_MESSAGES = {
     tooMany: 'Too many requests, please try again later.',
     messagesRequired: 'The "messages" field (non-empty) is required.',
     queryRequired: 'The "query" field is required.',
+    documentsRequired: 'The "documents" field (non-empty array) is required.',
     contentRequired: 'The "content" field (non-empty) is required.',
     fileNameRequired: 'The "fileName" field is required.',
     upstreamUnreachable: 'Unable to reach the Albert API',
@@ -268,7 +281,19 @@ app.post('/v1/chat/completions', async (req, res) => {
  * Le client envoie { query, collection_id, ... }, la clé API est injectée ici.
  */
 app.post('/v1/search', async (req, res) => {
-  const { query, collection_id, collection_ids, filters, ...rest } = req.body
+  const {
+    query,
+    collection_id,
+    collection_ids,
+    filters,
+    rerank = false,
+    rerank_model,
+    llm_filter = false,
+    filter_model,
+    candidate_limit,
+    limit,
+    ...rest
+  } = req.body
 
   if (!query) {
     return res.status(400).json({ error: translate(req, 'queryRequired') })
@@ -302,20 +327,158 @@ app.post('/v1/search', async (req, res) => {
     }
   }
 
-  const payload = { query, ...rest, collection_ids: collectionIds }
+  const useRerank = rerank === true || rerank === 'true'
+  const useLlmFilter = llm_filter === true || llm_filter === 'true'
+  const needsCandidates = useRerank || useLlmFilter
+  const finalLimit = Number(limit) || 10
+  const searchLimit = needsCandidates
+    ? (Number(candidate_limit) || getCandidateLimit(finalLimit))
+    : (limit !== undefined ? finalLimit : undefined)
+
+  const payload = {
+    query,
+    ...rest,
+    collection_ids: collectionIds,
+    ...(searchLimit !== undefined ? { limit: searchLimit } : {})
+  }
 
   try {
     const upstream = await axios.post(`${ALBERT_API_URL}search`, payload, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${ALBERT_API_KEY}`
-      },
+      headers: getAlbertHeaders(),
       timeout: 30000
     })
 
-    res.status(upstream.status).json(upstream.data)
+    let responseData = upstream.data
+
+    if (needsCandidates) {
+      let results = Array.isArray(responseData?.data)
+        ? responseData.data
+        : []
+
+      // Un document long produit beaucoup de chunks et peut monopoliser
+      // tous les candidats. On ne garde qu'un chunk par document avant
+      // le re-ranking et le filtrage de pertinence.
+      results = dedupeResultsByDocument(results)
+
+      let reranked = false
+      let llmFiltered = false
+
+      if (useRerank && results.length > 1) {
+        const documents = buildRerankDocuments(results)
+
+        if (documents.some((document) => document.trim())) {
+          try {
+            const rerankResponse = await axios.post(
+              `${ALBERT_API_URL}rerank`,
+              {
+                model: rerank_model || ALBERT_RERANK_MODEL,
+                query,
+                documents,
+                top_n: results.length
+              },
+              {
+                headers: getAlbertHeaders(),
+                timeout: 30000
+              }
+            )
+
+            results = reorderResults(results, rerankResponse.data)
+            reranked = true
+          } catch (rerankError) {
+            console.error('Erreur rerank Albert :', rerankError.message)
+          }
+        }
+      }
+
+      if (useLlmFilter && results.length > 0) {
+        try {
+          const summaries = buildCandidateSummaries(results)
+          const completion = await axios.post(
+            `${ALBERT_API_URL}chat/completions`,
+            {
+              model: filter_model || ALBERT_FILTER_MODEL,
+              temperature: 0,
+              max_tokens: 200,
+              messages: [
+                { role: 'user', content: buildFilterPrompt(query, summaries) }
+              ]
+            },
+            {
+              headers: getAlbertHeaders(),
+              timeout: 30000
+            }
+          )
+
+          const text = completion.data?.choices?.[0]?.message?.content
+          const indices = parseFilterIndices(text, results.length)
+
+          // null = réponse inexploitable : on conserve les résultats classés.
+          // [] = le LLM juge qu'aucun document n'est pertinent.
+          if (indices !== null) {
+            results = indices.map((index) => results[index])
+            llmFiltered = true
+          }
+        } catch (filterError) {
+          console.error('Erreur filtre de pertinence Albert :', filterError.message)
+        }
+      }
+
+      responseData = {
+        ...responseData,
+        data: results.slice(0, finalLimit),
+        reranked,
+        ...(useLlmFilter ? { llm_filtered: llmFiltered } : {})
+      }
+    }
+
+    res.status(upstream.status).json(responseData)
   } catch (err) {
     console.error('Erreur proxy search :', err.message)
+    if (err.response) {
+      res.status(err.response.status).json(err.response.data)
+    } else {
+      res.status(502).json({ error: translate(req, 'upstreamUnreachable') })
+    }
+  }
+})
+
+/**
+ * Proxy sécurisé vers /v1/rerank d'Albert.
+ * Corps attendu : { query, documents, model?, top_n? }.
+ */
+app.post('/v1/rerank', async (req, res) => {
+  const {
+    query,
+    documents,
+    model = ALBERT_RERANK_MODEL,
+    top_n
+  } = req.body || {}
+
+  if (!query) {
+    return res.status(400).json({ error: translate(req, 'queryRequired') })
+  }
+  if (!Array.isArray(documents) || documents.length === 0) {
+    return res.status(400).json({ error: translate(req, 'documentsRequired') })
+  }
+
+  try {
+    const upstream = await axios.post(
+      `${ALBERT_API_URL}rerank`,
+      {
+        model,
+        query,
+        documents,
+        ...(top_n !== undefined ? { top_n: Number(top_n) } : {})
+      },
+      {
+        headers: getAlbertHeaders(),
+        timeout: 30000
+      }
+    )
+
+    res.status(upstream.status).json(upstream.data)
+  } catch (err) {
+    console.error('Erreur proxy rerank :', err.message)
     if (err.response) {
       res.status(err.response.status).json(err.response.data)
     } else {

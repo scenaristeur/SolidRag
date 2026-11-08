@@ -44,6 +44,11 @@ const routes = [
     path: '/coherence',
     name: 'Coherence',
     component: () => import('./views/CoherenceView.vue')
+  },
+  {
+    path: '/search',
+    name: 'Search',
+    component: () => import('./views/SearchView.vue')
   }
 ]
 

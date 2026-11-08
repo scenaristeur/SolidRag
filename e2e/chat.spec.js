@@ -42,9 +42,11 @@ test.describe('Chat RAG avec Albert', () => {
   test('propose des réglages de pertinence et des filtres', async ({ page }) => {
     await page.goto('/chat')
 
-    await expect(page.getByLabel('Pertinence')).toHaveValue('extended')
+    await expect(page.getByLabel('Pertinence', { exact: true })).toHaveValue('extended')
     await expect(page.getByLabel('Méthode')).toHaveValue('hybrid')
     await expect(page.getByLabel('Documents')).toHaveValue('5')
+    await expect(page.getByLabel('Reclasser les résultats')).toBeChecked()
+    await expect(page.getByLabel('Filtrer par pertinence (LLM)')).toBeChecked()
 
     await page.getByRole('button', { name: 'Filtres' }).click()
     await expect(page.getByLabel('Auteur (WebID)')).toBeVisible()

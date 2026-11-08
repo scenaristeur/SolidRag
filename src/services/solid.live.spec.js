@@ -1,0 +1,41 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+
+/**
+ * Tests Solid réels en lecture seule.
+ *
+ * Exécution :
+ *   RUN_LIVE_SOLID=1 npm run test:live:solid
+ *
+ * Ils utilisent le dossier public d'un Pod Solid réel. Aucune écriture n'est
+ * effectuée. Sans RUN_LIVE_SOLID=1, les tests sont ignorés.
+ */
+const LIVE = process.env.RUN_LIVE_SOLID === '1'
+const PUBLIC_CONTAINER = process.env.SOLID_LIVE_PUBLIC_CONTAINER ||
+  'https://spoggy32.solidcommunity.net/public/'
+
+beforeAll(() => {
+  vi.stubEnv('VITE_SOLID_MOCK', '')
+})
+
+describe.skipIf(!LIVE)('Solid live (lecture seule)', () => {
+  it('liste un conteneur public réel', async () => {
+    const { listContainer } = await import('./solid')
+    const items = await listContainer(PUBLIC_CONTAINER)
+
+    expect(Array.isArray(items)).toBe(true)
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.some((item) => item.name.endsWith('.md'))).toBe(true)
+  })
+
+  it('lit un document Markdown réel', async () => {
+    const { listContainer, readFileInPod } = await import('./solid')
+    const items = await listContainer(PUBLIC_CONTAINER)
+    const document = items.find((item) => item.name.endsWith('.md'))
+
+    expect(document).toBeTruthy()
+
+    const content = await readFileInPod(document.url)
+    expect(typeof content).toBe('string')
+    expect(content.length).toBeGreaterThan(0)
+  })
+})

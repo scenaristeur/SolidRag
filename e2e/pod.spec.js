@@ -391,4 +391,145 @@ test.describe('Gestion du Pod Solid', () => {
       .toBeVisible({ timeout: 5000 })
     await expect(page.locator('.clipboard-bar')).toBeHidden()
   })
+
+  test('trie les ressources par nom, date, taille et type', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    const resources = page.locator('.browser-section', {
+      hasText: 'Ressources dans documents'
+    })
+
+    await page.getByLabel('Trier par').selectOption('size')
+    await expect(resources.locator('.entry-item').first()).toContainText('hello.txt')
+
+    await page.getByRole('button', { name: 'Ordre croissant' }).click()
+    await expect(resources.locator('.entry-item').first()).toContainText('note-c.md')
+
+    // Repasse en ordre croissant avant de trier par type.
+    await page.getByRole('button', { name: 'Ordre décroissant' }).click()
+    await page.getByLabel('Trier par').selectOption('type')
+    await expect(resources.locator('.entry-item').first()).toContainText('.md')
+  })
+
+  test('affiche la vue grille avec des vignettes d\'images', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64'
+    )
+
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'vignette.png',
+      mimeType: 'image/png',
+      buffer: pixel
+    })
+    await expect(page.locator('.toast', { hasText: 'fichier(s) importé(s)' }))
+      .toBeVisible({ timeout: 5000 })
+
+    await page.getByRole('button', { name: 'Vue grille' }).click()
+    await expect(page.locator('.entry-list.grid-view')).toBeVisible()
+
+    const item = page.locator('.entry-item', { hasText: 'vignette.png' })
+    await expect(item.locator('img')).toHaveAttribute('src', /^blob:/, { timeout: 5000 })
+
+    await page.getByRole('button', { name: 'Vue liste' }).click()
+    await expect(page.locator('.entry-list.grid-view')).toBeHidden()
+  })
+
+  test('sélectionne plusieurs ressources et les supprime en une fois', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+    await createDocument(page, 'Document groupé A', 'Contenu A')
+    await createDocument(page, 'Document groupé B', 'Contenu B')
+
+    const first = page.locator('.entry-item', { hasText: 'document-groupe-a-' })
+    const second = page.locator('.entry-item', { hasText: 'document-groupe-b-' })
+    await expect(first).toBeVisible()
+    await expect(second).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sélectionner des ressources' }).click()
+    await expect(page.locator('.selection-bar')).toBeVisible()
+
+    await first.locator('.entry-row').click()
+    await second.locator('.entry-row').click()
+    await expect(page.locator('.selection-bar')).toContainText('2 sélectionnée')
+
+    await page.getByRole('button', { name: 'Supprimer la sélection' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('2 ressource')
+    await dialog.getByRole('button', { name: 'Supprimer' }).click()
+
+    await expect(first).toBeHidden({ timeout: 5000 })
+    await expect(second).toBeHidden({ timeout: 5000 })
+    await expect(page.locator('.selection-bar')).toBeHidden()
+    await expect(page.locator('.toast-warning', { hasText: '2 ressource(s) supprimée(s)' }))
+      .toBeVisible({ timeout: 5000 })
+  })
+
+  test('renomme un dossier et conserve son contenu', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    await page.getByRole('button', { name: 'Actions pour le dossier archives' }).click()
+    const sheet = page.getByRole('dialog', { name: /Actions/ })
+    await expect(sheet).toBeVisible()
+    await sheet.getByRole('button', { name: 'Renommer le dossier' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Renommer le dossier' })
+    await expect(dialog).toBeVisible()
+    await page.getByLabel('Nouveau nom :').fill('archive-renommee')
+    await page.getByRole('button', { name: 'Renommer', exact: true }).click()
+
+    await expect(dialog).toBeHidden({ timeout: 5000 })
+    await expect(page.locator('.toast-warning', { hasText: 'Dossier renommé' }))
+      .toBeVisible({ timeout: 5000 })
+
+    const renamed = page.locator('.entry-row', { hasText: 'archive-renommee' })
+    await expect(renamed).toBeVisible()
+    await renamed.click()
+    await expect(page.getByRole('heading', { level: 3, name: 'Ressources dans archive-renommee' }))
+      .toBeVisible({ timeout: 5000 })
+    await expect(page.locator('.entry-row', { hasText: 'ancien.md' })).toBeVisible()
+  })
+
+  test('supprime un dossier vide', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    await page.getByRole('button', { name: 'Nouveau' }).click()
+    const menu = page.getByRole('dialog', { name: 'Créer…' })
+    await menu.getByRole('button', { name: 'Créer un dossier' }).click()
+    await page.getByLabel('Nom du dossier :').fill('Temporaire')
+    await page.getByRole('button', { name: 'Créer le dossier' }).click()
+    await expect(page.locator('.toast', { hasText: 'Dossier créé' })).toBeVisible({ timeout: 5000 })
+
+    await page.getByRole('button', { name: 'Actions pour le dossier temporaire' }).click()
+    const sheet = page.getByRole('dialog', { name: /Actions/ })
+    await sheet.getByRole('button', { name: 'Supprimer le dossier' }).click()
+
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('temporaire')
+    await dialog.getByRole('button', { name: 'Supprimer' }).click()
+
+    await expect(page.locator('.entry-row', { hasText: 'temporaire' }))
+      .toBeHidden({ timeout: 5000 })
+    await expect(page.locator('.toast', { hasText: 'Dossier supprimé' }))
+      .toBeVisible({ timeout: 5000 })
+  })
+
+  test('déplace un fichier par glisser-déposer vers un dossier', async ({ page }) => {
+    await loginAndOpenDocuments(page)
+
+    const file = page.locator('.entry-item', { hasText: 'hello.txt' })
+    const folder = page.locator('.entry-row', { hasText: 'archives' })
+    await expect(file).toBeVisible()
+    await expect(folder).toBeVisible()
+
+    await file.dragTo(folder)
+
+    await expect(page.getByRole('heading', { level: 3, name: 'Ressources dans archives' }))
+      .toBeVisible({ timeout: 5000 })
+    await expect(page.locator('.entry-item', { hasText: 'hello.txt' }))
+      .toBeVisible({ timeout: 5000 })
+    await expect(page.locator('.toast-warning', { hasText: 'hello.txt' }))
+      .toBeVisible({ timeout: 5000 })
+  })
 })

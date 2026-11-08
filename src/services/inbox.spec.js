@@ -70,7 +70,9 @@ describe('inbox Solid (mode mock)', () => {
       senderWebId: 'https://alice.example.com/profile/card#me',
       senderName: 'alice',
       resourceUrl: 'https://spoggy32.solidcommunity.net/public/film.md',
-      resourceTitle: 'Projet de film : Madmax2308'
+      resourceTitle: 'Projet de film : Madmax2308',
+      threadId: 'thread-42',
+      inReplyTo: 'https://alice.example.com/inbox/message-1.md'
     })
 
     const { frontmatter, body } = parseDocumentMarkdown(markdown)
@@ -79,7 +81,9 @@ describe('inbox Solid (mode mock)', () => {
       type: 'Message',
       from: 'https://alice.example.com/profile/card#me',
       resource: 'https://spoggy32.solidcommunity.net/public/film.md',
-      resourceTitle: 'Projet de film : Madmax2308'
+      resourceTitle: 'Projet de film : Madmax2308',
+      threadId: 'thread-42',
+      inReplyTo: 'https://alice.example.com/inbox/message-1.md'
     })
     expect(body.trim()).toBe('Bonjour, parlons de ce document.')
   })

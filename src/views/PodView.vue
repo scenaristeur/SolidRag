@@ -48,6 +48,18 @@
             <button
               type="button"
               class="icon-btn"
+              :class="{ active: selectionMode }"
+              :aria-label="selectionMode ? $t('pod.selection.exit') : $t('pod.selection.enter')"
+              :title="selectionMode ? $t('pod.selection.exit') : $t('pod.selection.enter')"
+              :aria-pressed="selectionMode"
+              :disabled="isLoading"
+              @click="toggleSelectionMode"
+            >
+              ☑
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
               :aria-label="$t('pod.actions.refresh')"
               :title="$t('pod.actions.refresh')"
               :disabled="isLoading"
@@ -74,6 +86,89 @@
             :placeholder="$t('pod.filter.placeholder')"
             :aria-label="$t('pod.filter.placeholder')"
           />
+        </div>
+
+        <div class="browser-tools">
+          <div class="sort-control">
+            <label for="resourceSort" class="visually-hidden">{{ $t('pod.sort.label') }}</label>
+            <select
+              id="resourceSort"
+              v-model="sortKey"
+              :aria-label="$t('pod.sort.label')"
+            >
+              <option value="name">{{ $t('pod.sort.name') }}</option>
+              <option value="date">{{ $t('pod.sort.date') }}</option>
+              <option value="size">{{ $t('pod.sort.size') }}</option>
+              <option value="type">{{ $t('pod.sort.type') }}</option>
+            </select>
+            <button
+              type="button"
+              class="icon-btn"
+              :aria-label="sortDirection === 'asc' ? $t('pod.sort.asc') : $t('pod.sort.desc')"
+              :title="sortDirection === 'asc' ? $t('pod.sort.asc') : $t('pod.sort.desc')"
+              @click="toggleSortDirection"
+            >
+              {{ sortDirection === 'asc' ? '↑' : '↓' }}
+            </button>
+          </div>
+
+          <div class="view-toggle" role="group" :aria-label="$t('pod.view.label')">
+            <button
+              type="button"
+              class="icon-btn"
+              :class="{ active: viewMode === 'list' }"
+              :aria-label="$t('pod.view.list')"
+              :title="$t('pod.view.list')"
+              :aria-pressed="viewMode === 'list'"
+              @click="setViewMode('list')"
+            >
+              ☰
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              :class="{ active: viewMode === 'grid' }"
+              :aria-label="$t('pod.view.grid')"
+              :title="$t('pod.view.grid')"
+              :aria-pressed="viewMode === 'grid'"
+              @click="setViewMode('grid')"
+            >
+              ▦
+            </button>
+          </div>
+        </div>
+
+        <div v-if="selectionMode" class="selection-bar" role="status">
+          <span class="selection-label">
+            {{ $t('pod.selection.count', { count: selectedResources.length }) }}
+          </span>
+          <div class="selection-actions">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              :disabled="filteredResources.length === 0"
+              @click="selectAllResources"
+            >
+              {{ selectedResources.length === filteredResources.length
+                ? $t('pod.selection.clear')
+                : $t('pod.selection.selectAll') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              :disabled="selectedResources.length === 0 || isLoading"
+              @click="deleteSelectedResources"
+            >
+              {{ $t('pod.selection.delete') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              @click="toggleSelectionMode"
+            >
+              {{ $t('pod.selection.exit') }}
+            </button>
+          </div>
         </div>
 
         <div v-if="clipboard" class="clipboard-bar" role="status">
@@ -112,19 +207,34 @@
         >
           <h3 class="section-title">{{ $t('pod.containers.title') }}</h3>
           <ul class="entry-list">
-            <li v-for="container in containers" :key="container.url">
-              <button
-                type="button"
-                class="entry-row"
-                @click="loadResources(container.url)"
-              >
-                <span class="entry-icon" aria-hidden="true">📁</span>
-                <span class="entry-main">
-                  <span class="entry-name">{{ container.name }}</span>
-                  <span class="entry-meta">{{ $t('pod.containers.folder') }}</span>
-                </span>
-                <span class="entry-chevron" aria-hidden="true">›</span>
-              </button>
+            <li v-for="container in containers" :key="container.url" class="folder-item">
+              <div class="folder-line">
+                <button
+                  type="button"
+                  class="entry-row"
+                  :class="{ 'drop-target': dragOverUrl === container.url }"
+                  :title="$t('pod.drag.dropHere', { name: container.name })"
+                  @click="loadResources(container.url)"
+                  @dragover.prevent="handleDragOver(container.url)"
+                  @dragleave="handleDragLeave(container.url)"
+                  @drop.prevent="handleDropOnFolder(container)"
+                >
+                  <span class="entry-icon" aria-hidden="true">📁</span>
+                  <span class="entry-main">
+                    <span class="entry-name">{{ container.name }}</span>
+                    <span class="entry-meta">{{ $t('pod.containers.folder') }}</span>
+                  </span>
+                  <span class="entry-chevron" aria-hidden="true">›</span>
+                </button>
+                <button
+                  type="button"
+                  class="entry-menu"
+                  :aria-label="$t('pod.folders.actions', { name: container.name })"
+                  @click.stop="openFolderActions(container)"
+                >
+                  ⋮
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -135,19 +245,34 @@
         >
           <h3 class="section-title">{{ $t('pod.subcontainers') }}</h3>
           <ul class="entry-list">
-            <li v-for="container in sortedSubContainers" :key="container.url">
-              <button
-                type="button"
-                class="entry-row"
-                @click="navigateToContainer(container.url)"
-              >
-                <span class="entry-icon" aria-hidden="true">📁</span>
-                <span class="entry-main">
-                  <span class="entry-name">{{ container.name }}</span>
-                  <span class="entry-meta">{{ $t('pod.containers.folder') }}</span>
-                </span>
-                <span class="entry-chevron" aria-hidden="true">›</span>
-              </button>
+            <li v-for="container in sortedSubContainers" :key="container.url" class="folder-item">
+              <div class="folder-line">
+                <button
+                  type="button"
+                  class="entry-row"
+                  :class="{ 'drop-target': dragOverUrl === container.url }"
+                  :title="$t('pod.drag.dropHere', { name: container.name })"
+                  @click="navigateToContainer(container.url)"
+                  @dragover.prevent="handleDragOver(container.url)"
+                  @dragleave="handleDragLeave(container.url)"
+                  @drop.prevent="handleDropOnFolder(container)"
+                >
+                  <span class="entry-icon" aria-hidden="true">📁</span>
+                  <span class="entry-main">
+                    <span class="entry-name">{{ container.name }}</span>
+                    <span class="entry-meta">{{ $t('pod.containers.folder') }}</span>
+                  </span>
+                  <span class="entry-chevron" aria-hidden="true">›</span>
+                </button>
+                <button
+                  type="button"
+                  class="entry-menu"
+                  :aria-label="$t('pod.folders.actions', { name: container.name })"
+                  @click.stop="openFolderActions(container)"
+                >
+                  ⋮
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -162,18 +287,47 @@
             {{ resources.length === 0 ? $t('pod.resources.empty') : $t('pod.filter.empty') }}
           </p>
 
-          <ul v-else class="entry-list">
+          <ul
+            v-else
+            class="entry-list"
+            :class="{ 'grid-view': viewMode === 'grid' }"
+          >
             <li
               v-for="resource in filteredResources"
               :key="resource.url"
               class="entry-item"
+              :class="{
+                selected: isSelected(resource),
+                'grid-item': viewMode === 'grid',
+                dragging: draggedResource?.url === resource.url
+              }"
+              :draggable="!selectionMode"
+              @dragstart="handleDragStart($event, resource)"
+              @dragend="handleDragEnd"
             >
               <button
                 type="button"
                 class="entry-row"
-                @click="viewResource(resource)"
+                :aria-pressed="selectionMode ? isSelected(resource) : undefined"
+                @click="handleResourceClick(resource)"
               >
-                <span class="entry-icon" aria-hidden="true">{{ fileIcon(resource) }}</span>
+                <span
+                  v-if="selectionMode"
+                  class="selection-box"
+                  aria-hidden="true"
+                >
+                  {{ isSelected(resource) ? '☑' : '☐' }}
+                </span>
+                <span v-if="viewMode === 'grid'" class="entry-thumb">
+                  <img
+                    v-if="thumbnails[resource.url]"
+                    :src="thumbnails[resource.url]"
+                    :alt="resource.name"
+                    loading="lazy"
+                  />
+                  <span v-else class="entry-icon" aria-hidden="true">{{ fileIcon(resource) }}</span>
+                </span>
+                <span v-else class="entry-icon" aria-hidden="true">{{ fileIcon(resource) }}</span>
                 <span class="entry-main">
                   <span class="entry-name">{{ resource.name }}</span>
                   <span class="entry-meta">
@@ -187,6 +341,7 @@
                 </span>
               </button>
               <button
+                v-if="!selectionMode"
                 type="button"
                 class="entry-menu"
                 :aria-label="$t('pod.actions.more', { name: resource.name })"
@@ -233,6 +388,38 @@
       @select="handleResourceAction"
       @close="closeResourceActions"
     />
+
+    <ActionSheet
+      :open="showFolderActionSheet"
+      :title="actionFolder ? $t('pod.actions.titleFor', { name: actionFolder.name }) : ''"
+      :actions="folderActions"
+      @select="handleFolderAction"
+      @close="closeFolderActions"
+    />
+
+    <ModalSheet
+      :open="showRenameFolderForm && !!renameFolderTarget"
+      :title="$t('pod.folders.renameTitle')"
+      @close="closeRenameFolderForm"
+    >
+      <p class="hint">{{ renameFolderTarget?.url }}</p>
+      <form @submit.prevent="renameFolder">
+        <div class="form-group">
+          <label for="renameFolderName">{{ $t('pod.folders.renameLabel') }}</label>
+          <input
+            id="renameFolderName"
+            v-model="renameFolderName"
+            type="text"
+            required
+            :placeholder="$t('pod.folders.placeholder')"
+          />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" :disabled="isLoading">{{ $t('pod.folders.renameSubmit') }}</button>
+          <button type="button" @click="closeRenameFolderForm" class="btn btn-outline">{{ $t('common.cancel') }}</button>
+        </div>
+      </form>
+    </ModalSheet>
 
     <ModalSheet
       :open="showCreateForm"
@@ -454,9 +641,11 @@ import {
   getPodRoot,
   listContainer,
   readFileInPod,
+  readFileBlobInPod,
   writeFileAtUrl,
   writeBlobAtUrl,
   deleteFileInPod,
+  deleteContainerInPod,
   ensureContainer
 } from '../services/solid'
 import { buildDocumentMarkdown, buildDocumentMetadata, parseDocumentMarkdown } from '../services/document'
@@ -544,6 +733,21 @@ export default {
       moveSource: null,
       clipboard: null,
       clipboardBusy: false,
+      sortKey: 'name',
+      sortDirection: 'asc',
+      viewMode: 'list',
+      selectionMode: false,
+      selectedUrls: [],
+      draggedResource: null,
+      dragOverUrl: '',
+      thumbnails: {},
+      thumbnailObjectUrls: [],
+      thumbnailRequestId: 0,
+      showFolderActionSheet: false,
+      actionFolder: null,
+      showRenameFolderForm: false,
+      renameFolderTarget: null,
+      renameFolderName: '',
       viewer: {
         open: false,
         title: '',
@@ -614,13 +818,36 @@ export default {
     },
     filteredResources () {
       const query = this.resourceFilter.trim().toLowerCase()
+      const direction = this.sortDirection === 'desc' ? -1 : 1
+      const collator = new Intl.Collator(this.$i18n.locale, {
+        numeric: true,
+        sensitivity: 'base'
+      })
+
       return [...this.resources]
         .filter((resource) =>
           !query || resource.name.toLowerCase().includes(query)
         )
-        .sort((a, b) =>
-          a.name.localeCompare(b.name, this.$i18n.locale)
-        )
+        .sort((a, b) => {
+          let result
+          if (this.sortKey === 'date') {
+            result = (Date.parse(a.modified) || 0) - (Date.parse(b.modified) || 0)
+          } else if (this.sortKey === 'size') {
+            result = (a.size ?? -1) - (b.size ?? -1)
+          } else if (this.sortKey === 'type') {
+            result = this.fileExtension(a.name)
+              .localeCompare(this.fileExtension(b.name), this.$i18n.locale) ||
+              collator.compare(a.name, b.name)
+          } else {
+            result = collator.compare(a.name, b.name)
+          }
+          return result * direction
+        })
+    },
+    selectedResources () {
+      return this.filteredResources.filter((resource) =>
+        this.selectedUrls.includes(resource.url)
+      )
     },
     createActions () {
       return [
@@ -690,6 +917,29 @@ export default {
       })
 
       return actions
+    },
+    folderActions () {
+      return [
+        { id: 'open', icon: '📂', label: this.$t('pod.folders.open') },
+        { id: 'rename', icon: '✏️', label: this.$t('pod.folders.rename') },
+        {
+          id: 'delete',
+          icon: '🗑️',
+          label: this.$t('pod.folders.delete'),
+          danger: true
+        }
+      ]
+    }
+  },
+  watch: {
+    viewMode () {
+      this.refreshThumbnails()
+    },
+    filteredResources () {
+      this.refreshThumbnails()
+    },
+    resourceFilter () {
+      this.selectedUrls = []
     }
   },
   async mounted () {
@@ -700,11 +950,500 @@ export default {
       this.loadContainers()
     }
   },
+  beforeUnmount () {
+    this.thumbnailRequestId++
+    this.revokeThumbnails()
+  },
   methods: {
     ...mapActions(['login', 'logout']),
 
     friendlyError (error) {
       return getUserFacingError(error, this.$t)
+    },
+
+    fileExtension (name) {
+      const match = String(name || '').toLowerCase().match(/\.([^.]+)$/)
+      return match ? match[1] : ''
+    },
+
+    isImageResource (resource) {
+      return /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i.test(resource?.name || '')
+    },
+
+    toggleSortDirection () {
+      this.sortDirection = this.sortDirection === 'asc' ? 'desc' : 'asc'
+    },
+
+    setViewMode (mode) {
+      this.viewMode = mode
+    },
+
+    revokeThumbnails () {
+      for (const url of this.thumbnailObjectUrls) {
+        URL.revokeObjectURL(url)
+      }
+      this.thumbnailObjectUrls = []
+      this.thumbnails = {}
+    },
+
+    async refreshThumbnails () {
+      const requestId = ++this.thumbnailRequestId
+
+      if (this.viewMode !== 'grid') {
+        this.revokeThumbnails()
+        return
+      }
+
+      const images = this.filteredResources.filter((resource) =>
+        this.isImageResource(resource)
+      )
+
+      const entries = await Promise.all(images.map(async (resource) => {
+        try {
+          const blob = await readFileBlobInPod(resource.url)
+          return [resource.url, URL.createObjectURL(blob)]
+        } catch (error) {
+          console.warn(`Aperçu de ${resource.name} impossible :`, error.message)
+          return null
+        }
+      }))
+
+      if (requestId !== this.thumbnailRequestId) {
+        for (const entry of entries) {
+          if (entry) URL.revokeObjectURL(entry[1])
+        }
+        return
+      }
+
+      for (const url of this.thumbnailObjectUrls) {
+        URL.revokeObjectURL(url)
+      }
+
+      const next = {}
+      const urls = []
+      for (const entry of entries) {
+        if (!entry) continue
+        next[entry[0]] = entry[1]
+        urls.push(entry[1])
+      }
+
+      this.thumbnails = next
+      this.thumbnailObjectUrls = urls
+    },
+
+    toggleSelectionMode () {
+      this.selectionMode = !this.selectionMode
+      if (!this.selectionMode) {
+        this.selectedUrls = []
+      }
+    },
+
+    isSelected (resource) {
+      return this.selectedUrls.includes(resource.url)
+    },
+
+    toggleResourceSelection (resource) {
+      if (this.isSelected(resource)) {
+        this.selectedUrls = this.selectedUrls.filter((url) => url !== resource.url)
+      } else {
+        this.selectedUrls = [...this.selectedUrls, resource.url]
+      }
+    },
+
+    selectAllResources () {
+      if (
+        this.filteredResources.length > 0 &&
+        this.selectedUrls.length === this.filteredResources.length
+      ) {
+        this.selectedUrls = []
+      } else {
+        this.selectedUrls = this.filteredResources.map((resource) => resource.url)
+      }
+    },
+
+    clearSelection () {
+      this.selectedUrls = []
+    },
+
+    handleResourceClick (resource) {
+      if (this.selectionMode) {
+        this.toggleResourceSelection(resource)
+      } else {
+        this.viewResource(resource)
+      }
+    },
+
+    handleDragStart (event, resource) {
+      if (this.selectionMode) return
+      this.draggedResource = resource
+      if (event?.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('text/plain', resource.url)
+      }
+    },
+
+    handleDragEnd () {
+      this.draggedResource = null
+      this.dragOverUrl = ''
+    },
+
+    handleDragOver (containerUrl) {
+      if (!this.draggedResource) return
+      this.dragOverUrl = containerUrl
+    },
+
+    handleDragLeave (containerUrl) {
+      if (this.dragOverUrl === containerUrl) {
+        this.dragOverUrl = ''
+      }
+    },
+
+    async handleDropOnFolder (container) {
+      const resource = this.draggedResource
+      this.draggedResource = null
+      this.dragOverUrl = ''
+      if (!resource || !container) return
+      await this.moveResourceTo(resource, container.url)
+    },
+
+    openFolderActions (folder) {
+      this.actionFolder = folder
+      this.showFolderActionSheet = true
+    },
+
+    closeFolderActions () {
+      this.showFolderActionSheet = false
+      this.actionFolder = null
+    },
+
+    handleFolderAction (action) {
+      const folder = this.actionFolder
+      this.closeFolderActions()
+      if (!folder) return
+
+      if (action === 'open') this.navigateToContainer(folder.url)
+      else if (action === 'rename') this.openRenameFolder(folder)
+      else if (action === 'delete') this.deleteFolder(folder)
+    },
+
+    openRenameFolder (folder) {
+      this.renameFolderTarget = folder
+      this.renameFolderName = folder.name
+      this.showRenameFolderForm = true
+      this.showCreateForm = false
+      this.showCreateFolderForm = false
+      this.showEditForm = false
+      this.showForkForm = false
+      this.showShareForm = false
+    },
+
+    closeRenameFolderForm () {
+      this.showRenameFolderForm = false
+      this.renameFolderTarget = null
+      this.renameFolderName = ''
+    },
+
+    async collectFilesInContainer (containerUrl) {
+      const items = await listContainer(containerUrl)
+      const files = []
+
+      for (const item of items) {
+        if (item.isContainer) {
+          files.push(...await this.collectFilesInContainer(item.url))
+        } else {
+          files.push(item)
+        }
+      }
+
+      return files
+    },
+
+    async copyContainerRecursive (sourceUrl, targetUrl, copies = []) {
+      await ensureContainer(targetUrl)
+      const items = await listContainer(sourceUrl)
+      const base = targetUrl.endsWith('/') ? targetUrl : `${targetUrl}/`
+
+      for (const item of items) {
+        const childUrl = `${base}${encodeURIComponent(item.name)}${item.isContainer ? '/' : ''}`
+
+        if (item.isContainer) {
+          await this.copyContainerRecursive(item.url, childUrl, copies)
+        } else if (this.isEditable(item)) {
+          const markdown = await readFileInPod(item.url)
+          const { frontmatter, body } = parseDocumentMarkdown(markdown)
+          const newContent = buildDocumentMarkdown({
+            uri: childUrl,
+            title: frontmatter.name || item.name.replace(/\.(md|markdown)$/i, ''),
+            body: body.trim(),
+            author: frontmatter.author || this.user?.webId || '',
+            date: this.normalizeDate(frontmatter.date),
+            parentUri: frontmatter.parentUri || null,
+            forkUris: Array.isArray(frontmatter.forkUris)
+              ? frontmatter.forkUris
+              : []
+          })
+
+          await writeFileAtUrl(childUrl, newContent, 'text/markdown;charset=utf-8')
+          copies.push({ ...item, url: childUrl, oldUrl: item.url, newContent })
+        } else {
+          const blob = await readFileBlobInPod(item.url)
+          await writeBlobAtUrl(
+            childUrl,
+            blob,
+            blob.type || 'application/octet-stream'
+          )
+          copies.push({ ...item, url: childUrl, oldUrl: item.url })
+        }
+      }
+
+      return copies
+    },
+
+    async reindexFolderCopies (copies) {
+      const indexable = copies.filter((copy) => this.isIndexable(copy))
+      if (indexable.length === 0) {
+        return { warning: '', info: '' }
+      }
+
+      let indexedNames
+      try {
+        const documents = await listDocuments()
+        indexedNames = new Set(
+          (documents?.data || []).map((document) => document.name)
+        )
+      } catch (error) {
+        return {
+          warning: this.$t('pod.folders.reindexUnknown', {
+            error: this.friendlyError(error)
+          }),
+          info: ''
+        }
+      }
+
+      const indexed = indexable.filter((copy) => indexedNames.has(copy.name))
+      if (indexed.length === 0) {
+        return { warning: '', info: this.$t('pod.folders.notIndexed') }
+      }
+
+      let failures = 0
+      let lastError = ''
+
+      for (const copy of indexed) {
+        try {
+          let content
+          let metadata
+
+          if (this.isEditable(copy)) {
+            content = copy.newContent || await readFileInPod(copy.url)
+            const { frontmatter } = parseDocumentMarkdown(content)
+            metadata = buildDocumentMetadata({
+              uri: copy.url,
+              author: frontmatter.author || this.user?.webId || '',
+              date: this.normalizeDate(frontmatter.date),
+              parentUri: frontmatter.parentUri || null,
+              forkUris: Array.isArray(frontmatter.forkUris)
+                ? frontmatter.forkUris
+                : []
+            })
+          } else {
+            content = await readFileInPod(copy.url)
+            metadata = buildDocumentMetadata({
+              uri: copy.url,
+              author: this.user?.webId || '',
+              date: new Date().toISOString()
+            })
+          }
+
+          await reindexDocument({
+            content,
+            fileName: copy.name,
+            metadata
+          })
+        } catch (error) {
+          failures++
+          lastError = this.friendlyError(error)
+          console.warn(`Réindexation de ${copy.name} impossible :`, error.message)
+        }
+      }
+
+      if (failures > 0) {
+        return {
+          warning: this.$t('pod.folders.reindexWarning', {
+            count: failures,
+            error: lastError
+          }),
+          info: ''
+        }
+      }
+
+      return {
+        warning: '',
+        info: this.$t('pod.folders.reindexed', { count: indexed.length })
+      }
+    },
+
+    async renameFolder () {
+      const folder = this.renameFolderTarget
+      if (!folder) return
+
+      const name = this.renameFolderName.trim()
+      if (!name) {
+        notifyError(this.$t('pod.notifications.folderNameRequired'))
+        return
+      }
+
+      const trimmed = folder.url.replace(/\/+$/, '')
+      const parentUrl = trimmed.slice(0, trimmed.lastIndexOf('/') + 1)
+      const targetUrl = `${parentUrl}${encodeURIComponent(this.slugify(name))}/`
+
+      if (targetUrl === folder.url) {
+        notifyError(this.$t('pod.folders.sameName'))
+        return
+      }
+
+      this.isLoading = true
+      try {
+        const parentItems = await listContainer(parentUrl)
+        if (parentItems.some((item) => item.isContainer && item.url === targetUrl)) {
+          notifyError(this.$t('pod.folders.exists'))
+          return
+        }
+
+        const copies = await this.copyContainerRecursive(folder.url, targetUrl)
+        await deleteContainerInPod(folder.url)
+
+        const { warning, info } = await this.reindexFolderCopies(copies)
+
+        this.closeRenameFolderForm()
+        await this.loadResources(this.selectedContainer)
+
+        const message = this.$t('pod.folders.renamed', { url: targetUrl })
+        if (warning) {
+          notifyWarning(message + '\n\n' + warning)
+        } else if (info) {
+          notifyInfo(message + '\n\n' + info)
+        } else {
+          notifySuccess(message)
+        }
+      } catch (error) {
+        console.error('Erreur lors du renommage du dossier :', error)
+        notifyError(this.$t('pod.folders.renameError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async deleteFolder (folder) {
+      const confirmed = await confirmAction({
+        title: this.$t('pod.folders.deleteConfirmTitle'),
+        message: this.$t('pod.folders.deleteConfirmMessage', { name: folder.name }),
+        confirmLabel: this.$t('common.delete'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      this.isLoading = true
+      try {
+        let files = []
+        try {
+          files = await this.collectFilesInContainer(folder.url)
+        } catch (error) {
+          console.warn('Inventaire du dossier incomplet :', error.message)
+        }
+
+        await deleteContainerInPod(folder.url)
+
+        let indexFailures = 0
+        for (const file of files.filter((item) => this.isIndexable(item))) {
+          try {
+            await unpublishDocument({ fileName: file.name })
+          } catch (error) {
+            indexFailures++
+            console.warn(`Dépublication de ${file.name} impossible :`, error.message)
+          }
+        }
+
+        await this.loadResources(this.selectedContainer)
+
+        const message = this.$t('pod.folders.deleted', { name: folder.name })
+        if (indexFailures > 0) {
+          notifyWarning(
+            message + '\n\n' + this.$t('pod.folders.deleteUnpublishFailed', {
+              count: indexFailures
+            })
+          )
+        } else {
+          notifySuccess(message)
+        }
+      } catch (error) {
+        console.error('Erreur lors de la suppression du dossier :', error)
+        notifyError(this.$t('pod.folders.deleteError', {
+          name: folder.name,
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async deleteSelectedResources () {
+      const resources = [...this.selectedResources]
+      if (resources.length === 0) return
+
+      const confirmed = await confirmAction({
+        title: this.$t('pod.selection.confirmTitle'),
+        message: this.$t('pod.selection.confirmMessage', { count: resources.length }),
+        confirmLabel: this.$t('common.delete'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      this.isLoading = true
+      let deleted = 0
+      let failed = 0
+      let indexFailures = 0
+
+      for (const resource of resources) {
+        try {
+          if (this.isIndexable(resource)) {
+            try {
+              await unpublishDocument({ fileName: resource.name })
+            } catch (error) {
+              indexFailures++
+              console.warn(`Dépublication de ${resource.name} impossible :`, error.message)
+            }
+          }
+          await deleteFileInPod(resource.url)
+          deleted++
+        } catch (error) {
+          failed++
+          console.error(`Suppression de ${resource.name} impossible :`, error)
+        }
+      }
+
+      this.selectionMode = false
+      this.selectedUrls = []
+
+      try {
+        await this.loadResources(this.selectedContainer)
+      } finally {
+        this.isLoading = false
+      }
+
+      if (failed > 0) {
+        notifyWarning(this.$t('pod.selection.partial', { deleted, failed }))
+      } else if (indexFailures > 0) {
+        notifyWarning(
+          this.$t('pod.selection.deleted', { count: deleted }) +
+          '\n\n' + this.$t('pod.selection.indexWarning', { count: indexFailures })
+        )
+      } else {
+        notifySuccess(this.$t('pod.selection.deleted', { count: deleted }))
+      }
     },
 
     openCreateMenu () {
@@ -842,6 +1581,9 @@ export default {
     async loadResources (containerUrl) {
       this.isLoading = true
       this.selectedContainer = containerUrl
+      this.selectedUrls = []
+      this.draggedResource = null
+      this.dragOverUrl = ''
       try {
         const items = await listContainer(containerUrl)
         this.subContainers = items.filter((item) => item.isContainer)
@@ -1149,9 +1891,29 @@ export default {
       return /\.(md|markdown|txt|html?|json|jsonld|ttl|csv)$/i.test(name)
     },
 
-    /** Formats texte déplaçables sans perte de contenu. */
+    textContentType (resource) {
+      const extension = this.fileExtension(resource?.name)
+      if (extension === 'md' || extension === 'markdown') {
+        return 'text/markdown;charset=utf-8'
+      }
+      if (extension === 'html' || extension === 'htm') {
+        return 'text/html;charset=utf-8'
+      }
+      if (extension === 'json' || extension === 'jsonld') {
+        return 'application/json'
+      }
+      if (extension === 'ttl') {
+        return 'text/turtle;charset=utf-8'
+      }
+      if (extension === 'csv') {
+        return 'text/csv;charset=utf-8'
+      }
+      return 'text/plain;charset=utf-8'
+    },
+
+    /** Tous les fichiers peuvent être déplacés ou copiés (binaires inclus). */
     isMovable (resource) {
-      return /\.(md|markdown|txt|html|json|ttl)$/i.test(resource.name)
+      return !!resource && !resource.isContainer
     },
 
     formatResourceDate (value) {
@@ -1330,10 +2092,12 @@ export default {
           return false
         }
 
-        const content = await readFileInPod(resource.url)
-        let newContent = content
+        let newContent = ''
+        let textContent = null
+        let blobContent = null
 
         if (this.isEditable(resource)) {
+          const content = await readFileInPod(resource.url)
           const { frontmatter, body } = parseDocumentMarkdown(content)
           newContent = buildDocumentMarkdown({
             uri: newUrl,
@@ -1344,15 +2108,27 @@ export default {
             parentUri: frontmatter.parentUri || null,
             forkUris: Array.isArray(frontmatter.forkUris) ? frontmatter.forkUris : []
           })
+          textContent = newContent
+        } else if (this.isTextResource(resource.name)) {
+          textContent = await readFileInPod(resource.url)
+          newContent = textContent
+        } else {
+          blobContent = await readFileBlobInPod(resource.url)
         }
 
-        await writeFileAtUrl(
-          newUrl,
-          newContent,
-          this.isEditable(resource)
-            ? 'text/markdown;charset=utf-8'
-            : 'text/plain;charset=utf-8'
-        )
+        if (textContent !== null) {
+          await writeFileAtUrl(
+            newUrl,
+            textContent,
+            this.textContentType(resource)
+          )
+        } else {
+          await writeBlobAtUrl(
+            newUrl,
+            blobContent,
+            blobContent.type || 'application/octet-stream'
+          )
+        }
         await deleteFileInPod(resource.url)
 
         // Mise à jour de l'index Albert :
@@ -1524,7 +2300,6 @@ export default {
           return true
         }
 
-        const content = await readFileInPod(resource.url)
         const extension = resource.name.includes('.')
           ? `.${resource.name.split('.').pop()}`
           : ''
@@ -1532,7 +2307,24 @@ export default {
         const filename = `${baseName}-copie-${Date.now()}${extension}`
         const newUrl = `${base}${encodeURIComponent(filename)}`
 
-        await writeFileAtUrl(newUrl, content, 'text/plain;charset=utf-8')
+        const targetItems = await listContainer(target)
+        if (targetItems.some((item) => item.name === filename)) {
+          notifyError(this.$t('pod.move.exists'))
+          return false
+        }
+
+        if (this.isTextResource(resource.name)) {
+          const content = await readFileInPod(resource.url)
+          await writeFileAtUrl(newUrl, content, this.textContentType(resource))
+        } else {
+          const blob = await readFileBlobInPod(resource.url)
+          await writeBlobAtUrl(
+            newUrl,
+            blob,
+            blob.type || 'application/octet-stream'
+          )
+        }
+
         await this.loadResources(target)
         notifySuccess(this.$t('pod.clipboard.pasted', { url: newUrl }))
         return true
@@ -2231,6 +3023,160 @@ export default {
   font: inherit;
 }
 
+.icon-btn.active {
+  background: #e3f2fd;
+  border-color: #1976D2;
+  color: #0d47a1;
+}
+
+.browser-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.sort-control {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sort-control select {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #cfd8dc;
+  border-radius: 10px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.selection-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: #e8f5e9;
+  border: 1px solid #a5d6a7;
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.selection-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.selection-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.folder-line {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.entry-row.drop-target {
+  outline: 2px dashed #1976D2;
+  outline-offset: -2px;
+  background: #e3f2fd;
+}
+
+.selection-box {
+  flex: none;
+  width: 1.5rem;
+  text-align: center;
+  font-size: 1.15rem;
+  color: #1976D2;
+}
+
+.entry-item.selected .entry-row {
+  background: #e8f5e9;
+  box-shadow: inset 0 0 0 2px #66bb6a;
+}
+
+.entry-item.dragging {
+  opacity: 0.5;
+}
+
+.entry-thumb {
+  display: block;
+  width: 100%;
+  height: 6.5rem;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #eceff1;
+}
+
+.entry-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.entry-thumb .entry-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 2rem;
+}
+
+.entry-list.grid-view {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.grid-item {
+  position: relative;
+}
+
+.grid-item .entry-row {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0.5rem;
+  text-align: left;
+}
+
+.grid-item .entry-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.grid-item .entry-meta {
+  font-size: 0.7rem;
+}
+
+.grid-item .entry-menu {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 50%;
+}
+
 .browser-loading {
   color: #6c757d;
   text-align: center;
@@ -2263,6 +3209,42 @@ export default {
 [data-theme="dark"] .clipboard-bar {
   background: #1e3a5f;
   border-color: #3a6a9a;
+}
+
+[data-theme="dark"] .icon-btn.active {
+  background: #1e3a5f;
+  border-color: #64b5f6;
+  color: #90caf9;
+}
+
+[data-theme="dark"] .sort-control select {
+  background: #262626;
+  color: #e6e6e6;
+  border-color: #3a3a3a;
+}
+
+[data-theme="dark"] .selection-bar {
+  background: #1b3320;
+  border-color: #2e7d32;
+}
+
+[data-theme="dark"] .entry-item.selected .entry-row {
+  background: #1b3320;
+  box-shadow: inset 0 0 0 2px #66bb6a;
+}
+
+[data-theme="dark"] .entry-row.drop-target {
+  background: #1e3a5f;
+  outline-color: #64b5f6;
+}
+
+[data-theme="dark"] .entry-thumb {
+  background: #2f3b45;
+}
+
+[data-theme="dark"] .grid-item .entry-menu {
+  background: rgba(38, 38, 38, 0.9);
+  color: #b0bec5;
 }
 
 .browser-section {
