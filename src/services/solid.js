@@ -171,6 +171,30 @@ const MOCK_FILES = {
         'La médiathèque de Bob veut publier ses collections sur un Pod Solid',
         'et cherche un développeur pour l’accompagner.'
       ].join('\n')
+    },
+    {
+      url: 'https://bob.example.com/public/projets/',
+      name: 'projets',
+      isContainer: true
+    }
+  ],
+  'https://bob.example.com/public/projets/': [
+    {
+      url: 'https://bob.example.com/public/projets/notes-projet.md',
+      name: 'notes-projet.md',
+      isContainer: false,
+      modified: '2026-01-03T09:00:00.000Z',
+      size: 120,
+      content: [
+        '---',
+        'name: Notes de projet',
+        'uri: https://bob.example.com/public/projets/notes-projet.md',
+        'author: https://bob.example.com/profile/card#me',
+        'date: 2026-01-03T09:00:00.000Z',
+        '---',
+        '',
+        'Notes de préparation du projet de médiathèque.'
+      ].join('\n')
     }
   ]
 }

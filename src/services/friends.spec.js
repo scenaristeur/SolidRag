@@ -53,7 +53,8 @@ function mockProfiles () {
         webId: ALICE,
         name: 'Alice',
         storage: 'https://alice.example.com/',
-        knows: [BOB, BOB, ALICE]
+        knows: [BOB, BOB, ALICE],
+        skills: ['Accessibilité']
       }
     }
     if (webId === BOB) {
@@ -61,7 +62,8 @@ function mockProfiles () {
         webId: BOB,
         name: 'Bob Martin',
         storage: 'https://bob.example.com/',
-        knows: []
+        knows: [],
+        skills: ['Solid', 'JavaScript']
       }
     }
     return null
@@ -154,6 +156,7 @@ describe('découverte des amis', () => {
       podRoot: 'https://bob.example.com/',
       publicUrl: BOB_PUBLIC,
       needsUrl: `${BOB_PUBLIC}needs.md`,
+      skills: ['Solid', 'JavaScript'],
       error: ''
     })
   })
@@ -217,6 +220,7 @@ describe('découverte des amis', () => {
     expect(result.friends).toHaveLength(1)
     expect(result.needs).toHaveLength(1)
     expect(result.resources).toHaveLength(1)
+    expect(result.ownSkills).toEqual(['Accessibilité'])
     expect(result.resources[0].name).toBe('projet.md')
     expect(result.loadedAt).toBeTruthy()
     expect(mocks.readFileInPod).toHaveBeenCalledWith(
@@ -242,6 +246,46 @@ describe('découverte des amis', () => {
     expect(result.friends[0].needsError).toBe('')
   })
 
+  it('parcourt les sous-dossiers publics des amis', async () => {
+    mockProfiles()
+    mocks.readFileInPod.mockResolvedValue(NEEDS_MARKDOWN)
+    mocks.listContainer.mockImplementation(async (url) => {
+      if (url === BOB_PUBLIC) {
+        return [
+          {
+            name: 'projets',
+            url: `${BOB_PUBLIC}projets/`,
+            isContainer: true
+          },
+          {
+            name: 'racine.md',
+            url: `${BOB_PUBLIC}racine.md`,
+            isContainer: false
+          }
+        ]
+      }
+      if (url === `${BOB_PUBLIC}projets/`) {
+        return [
+          {
+            name: 'nested.md',
+            url: `${BOB_PUBLIC}projets/nested.md`,
+            isContainer: false
+          }
+        ]
+      }
+      return []
+    })
+
+    const result = await loadFriendDiscovery(ALICE)
+    const names = result.resources.map((resource) => resource.name)
+
+    expect(names).toEqual(expect.arrayContaining(['racine.md', 'nested.md']))
+    const nested = result.resources.find(
+      (resource) => resource.name === 'nested.md'
+    )
+    expect(nested.relativePath).toBe('projets/nested.md')
+  })
+
   it('utilise un ami simulé en mode mock', async () => {
     mocks.isMockMode.mockReturnValue(true)
 
@@ -251,7 +295,8 @@ describe('découverte des amis', () => {
     expect(friends[0]).toMatchObject({
       webId: BOB,
       name: 'Bob Martin',
-      needsUrl: `${BOB_PUBLIC}needs.md`
+      needsUrl: `${BOB_PUBLIC}needs.md`,
+      skills: ['Solid', 'JavaScript', 'Médiation']
     })
     expect(mocks.fetchWebIdProfile).not.toHaveBeenCalled()
   })

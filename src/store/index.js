@@ -111,6 +111,7 @@ export default createStore({
     friends: [],
     friendNeeds: [],
     friendResources: [],
+    ownSkills: [],
     discoveryLoadedAt: '',
     discoveryLoading: false,
     discoveryError: '',
@@ -160,10 +161,11 @@ export default createStore({
     SET_SHARE_ERROR (state, message) {
       state.shareError = message
     },
-    SET_DISCOVERY (state, { friends = [], needs = [], resources = [], loadedAt = '' }) {
+    SET_DISCOVERY (state, { friends = [], needs = [], resources = [], ownSkills = [], loadedAt = '' }) {
       state.friends = friends
       state.friendNeeds = needs
       state.friendResources = resources
+      state.ownSkills = ownSkills
       state.discoveryLoadedAt = loadedAt
     },
     SET_DISCOVERY_LOADING (state, loading) {
@@ -176,6 +178,7 @@ export default createStore({
       state.friends = []
       state.friendNeeds = []
       state.friendResources = []
+      state.ownSkills = []
       state.discoveryLoadedAt = ''
       state.discoveryLoading = false
       state.discoveryError = ''
@@ -332,6 +335,7 @@ export default createStore({
     friends: (state) => state.friends,
     friendNeeds: (state) => state.friendNeeds,
     friendResources: (state) => state.friendResources,
+    ownSkills: (state) => state.ownSkills,
     discoveryLoadedAt: (state) => state.discoveryLoadedAt,
     discoveryLoading: (state) => state.discoveryLoading,
     discoveryError: (state) => state.discoveryError

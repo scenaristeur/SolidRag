@@ -65,6 +65,7 @@ const CHAT_STRINGS = {
     noAnswer: 'Aucune réponse.',
     documentsFound: 'Documents trouvés',
     sharedNeeds: 'Besoins partagés',
+    skills: 'Compétences',
     untitled: 'Sans titre',
     chatError: 'Erreur lors du chat'
   },
@@ -74,6 +75,7 @@ const CHAT_STRINGS = {
     noAnswer: 'No answer.',
     documentsFound: 'Documents found',
     sharedNeeds: 'Shared needs',
+    skills: 'Skills',
     untitled: 'Untitled',
     chatError: 'Chat error'
   }

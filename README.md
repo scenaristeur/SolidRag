@@ -26,7 +26,8 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Upload de fichiers binaires (images, PDF, audio, vidéo)
 - Aperçu intégré des images, PDF, audio et vidéo
 - Partage ciblé d'une ressource avec un WebID (WAC/ACP)
-- Découverte des besoins et ressources publiques des amis déclarés avec `foaf:knows`
+- Découverte des besoins, ressources et compétences publiques des amis déclarés avec `foaf:knows`
+- Gestion CRUD des amis (`foaf:knows`) et des compétences (`schema:skills`) directement dans le profil WebID
 - Visualiseur de document intégré (Markdown rendu, lien vers la source)
 - Notifications non bloquantes et confirmations accessibles
 
@@ -125,7 +126,9 @@ src/
 │   ├── inbox.js         # Découverte d'inbox, envoi et lecture de messages
 │   ├── inboxState.js    # Badge et suivi des messages non lus
 │   ├── notifications.js # File de notifications (toasts)
-│   ├── profile.js       # Lecture des profils WebID (nom, stockage, amis)
+│   ├── profile.js       # Lecture des profils WebID (nom, stockage, amis, compétences)
+│   ├── profileEdit.js   # CRUD des amis et compétences dans le profil WebID
+│   ├── profileMock.js   # Profil simulé pour le mode mock
 │   ├── sharing.js       # Partage ciblé WAC/ACP
 │   ├── suggestions.js   # Suggestions de contacts à partir des besoins
 │   ├── search.js        # Recherche globale (Pod + Albert)
@@ -219,21 +222,37 @@ public est accessible en lecture aux autres utilisateurs du Web.
 La page **Découverte** s'appuie sur la liste d'amis déclarée dans le profil
 WebID de l'utilisateur avec `foaf:knows`. Pour chaque ami :
 
-1. le profil WebID est lu pour récupérer son nom et son stockage Solid
-   (`solid:storage`, `pim:storage` ou `pim:space`) ;
+1. le profil WebID est lu pour récupérer son nom, son stockage Solid
+   (`solid:storage`, `pim:storage` ou `pim:space`) et ses compétences
+   (`schema:skills` ou `schema:knowsAbout`, y compris via `solid:publicId`) ;
 2. le fichier `<pod-ami>/public/needs.md` est chargé et analysé ;
-3. le contenu de `<pod-ami>/public/` est listé.
+3. le contenu de `<pod-ami>/public/` est listé, y compris ses sous-dossiers
+   (profondeur maximale de 3, 100 ressources par ami).
 
 Seules les ressources publiques sont lues. Un ami sans stockage déclaré ou
 dont le profil/Pod est inaccessible est signalé sans bloquer la découverte
 des autres ; un fichier `needs.md` absent est simplement ignoré. Les besoins
-trouvés peuvent être utilisés comme besoin actif du chat ; les ressources
-s'ouvrent dans le visualiseur intégré (Markdown, images, PDF, audio, vidéo).
+trouvés peuvent être utilisés comme besoin actif du chat ; les compétences de
+l’auteur sont alors transmises au modèle. Les ressources s’ouvrent dans le
+visualiseur intégré (Markdown, images, PDF, audio, vidéo).
 
 > Il n'existe pas d'annuaire global de Pods : la découverte repose uniquement
 > sur la liste `foaf:knows` du profil. Pour être découvert, un utilisateur doit
 > être ajouté en `foaf:knows` et publier ses besoins ou ressources dans son
 > conteneur `public/`. Les profils sans `storage` explicite sont ignorés.
+
+La page permet aussi de gérer ces données :
+
+- ajouter ou retirer un ami (`foaf:knows`) ;
+- ajouter, renommer ou retirer une compétence (`schema:skills`).
+
+Les modifications sont écrites dans le document de profil WebID avec
+`saveSolidDatasetAt`, en conservant les autres triplets du profil. Une
+compétence ajoutée suit le format des profils Solid existants : un nœud
+`<#skill-uuid>` porte `solid:publicId <skill:uuid>`, et le nom
+`schema:name` est stocké sur le nœud public. Le profil doit donc être
+accessible en écriture avec la session Solid courante. En cas de conflit
+d'écriture (ETag obsolète), une nouvelle tentative est effectuée.
 
 Les auteurs sont affichés avec un identifiant court (par exemple `connect`
 pour `https://connect.solidcommunity.net/profile/card#me`) et un lien vers

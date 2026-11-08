@@ -59,9 +59,14 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 ### Découverte des amis
 - [x] Lecture des amis déclarés avec `foaf:knows` dans le profil WebID.
 - [x] Résolution du stockage Solid (`solid:storage`, `pim:storage`, `pim:space`).
+- [x] Lecture des compétences (`schema:skills` / `schema:knowsAbout`, littérales ou via `solid:publicId`).
 - [x] Lecture de `public/needs.md` et des ressources publiques de chaque ami.
+- [x] Parcours récursif des sous-dossiers publics (profondeur 3, 100 ressources max).
 - [x] Filtre, ouverture dans le visualiseur, contact et utilisation d'un besoin dans le chat.
+- [x] Transmission des compétences de l'auteur au chat lors de l'utilisation d'un besoin.
 - [x] Gestion des profils sans stockage, Pods inaccessibles et fichiers absents.
+- [x] CRUD des amis (`foaf:knows`) et des compétences (`schema:skills`) dans le profil WebID.
+- [x] Gestion des conflits d'écriture (nouvelle tentative sur ETag obsolète).
 
 ### État de l'index Albert
 - [x] Liste des fichiers indexables du dossier public.

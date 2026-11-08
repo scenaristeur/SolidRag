@@ -107,13 +107,15 @@ test.describe('Interface anglaise', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Discover' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh discovery' })).toBeVisible()
     await expect(page.locator('.friend-card')).toContainText('Bob Martin')
+    await expect(page.locator('.friend-card')).toContainText('Skills:')
+    await expect(page.getByText('My skills:')).toBeVisible()
     await expect(page.getByRole('heading', {
       level: 3,
       name: 'Needs shared by your friends (1)'
     })).toBeVisible()
     await expect(page.getByRole('heading', {
       level: 3,
-      name: 'Resources published by your friends (1)'
+      name: 'Resources published by your friends (2)'
     })).toBeVisible()
     await expect(page.locator('.need-card')).toContainText('médiathèque')
   })

@@ -401,7 +401,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['activeNeed', 'sharedNeeds', 'sharedNeedsUrl', 'user'])
+    ...mapGetters(['activeNeed', 'sharedNeeds', 'sharedNeedsUrl', 'user', 'friends'])
   },
   watch: {
     activeNeed () {
@@ -817,6 +817,9 @@ export default {
 
         const needs = []
         if (this.activeNeed?.text) {
+          const activeFriend = this.friends.find(
+            (friend) => friend.webId === this.activeNeed.sourceWebId
+          )
           needs.push({
             type: 'active',
             id: this.activeNeed.id,
@@ -824,6 +827,7 @@ export default {
             author: activeAuthor,
             authorName: activeAuthorName || getWebIdDisplayName(activeAuthor),
             date: this.activeNeed.date || '',
+            skills: activeFriend?.skills || [],
             uri: this.activeNeed.uri ||
               (this.activeNeed.shared && this.sharedNeedsUrl
                 ? `${this.sharedNeedsUrl}#need-${this.activeNeed.id}`
@@ -849,6 +853,7 @@ export default {
             `Type : ${need.type === 'active' ? 'besoin actif de l’utilisateur' : 'besoin partagé'}`,
             need.author ? `Auteur : ${need.authorName}` : '',
             need.author ? `Profil : ${getWebIdProfileUrl(need.author)}` : '',
+            need.skills?.length ? `${strings.skills} : ${need.skills.join(', ')}` : '',
             need.date ? `Date : ${need.date}` : '',
             need.uri ? `URI : ${need.uri}` : '',
             `Besoin : ${need.text}`

@@ -1,10 +1,12 @@
 import { fetchWebIdProfile } from './profile'
+import { getMockProfile } from './profileMock'
 import { isMockMode, listContainer, readFileInPod } from './solid'
 import { parseNeedCollectionMarkdown } from './document'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 
 export const MAX_FRIENDS = 50
 export const MAX_RESOURCES_PER_FRIEND = 100
+export const MAX_PUBLIC_DEPTH = 3
 
 const NEEDS_FILENAME = 'needs.md'
 const IGNORED_PUBLIC_FILES = new Set([
@@ -13,17 +15,38 @@ const IGNORED_PUBLIC_FILES = new Set([
 ])
 
 /**
- * Ami simulé pour les tests E2E et le mode mock.
- * Ses fichiers publics sont définis dans `src/services/solid.js`.
+ * Profils simulés connus en mode mock.
+ * Les fichiers publics de Bob sont définis dans `src/services/solid.js`.
  */
-const MOCK_FRIENDS = [
-  {
-    webId: 'https://bob.example.com/profile/card#me',
+const MOCK_FRIEND_PROFILES = {
+  'https://bob.example.com/profile/card#me': {
     name: 'Bob Martin',
     podRoot: 'https://bob.example.com/',
-    publicUrl: 'https://bob.example.com/public/'
+    publicUrl: 'https://bob.example.com/public/',
+    skills: ['Solid', 'JavaScript', 'Médiation']
   }
-]
+}
+
+function mockFriendFromWebId (webId) {
+  const known = MOCK_FRIEND_PROFILES[webId]
+  if (known) {
+    return withFriendUrls({ webId, ...known })
+  }
+
+  let origin = ''
+  try {
+    origin = new URL(webId).origin
+  } catch {
+    origin = ''
+  }
+
+  return withFriendUrls({
+    webId,
+    name: getWebIdDisplayName(webId),
+    podRoot: origin ? `${origin}/` : '',
+    skills: []
+  })
+}
 
 function podBase (url) {
   if (!url) return ''
@@ -109,14 +132,67 @@ export function normalizeFriendResources (items = [], friend) {
   return items
     .filter(isPublicResourceFile)
     .slice(0, MAX_RESOURCES_PER_FRIEND)
-    .map((item) => ({
-      ...item,
-      author: friend.webId,
-      authorName: sourceName,
-      sourceWebId: friend.webId,
-      sourceName,
-      sourceUrl: friend.publicUrl || ''
-    }))
+    .map((item) => {
+      const relativePath = friend.publicUrl && item.url.startsWith(friend.publicUrl)
+        ? item.url.slice(friend.publicUrl.length)
+        : item.name
+      return {
+        ...item,
+        relativePath,
+        author: friend.webId,
+        authorName: sourceName,
+        sourceWebId: friend.webId,
+        sourceName,
+        sourceUrl: friend.publicUrl || ''
+      }
+    })
+}
+
+/**
+ * Parcourt récursivement le conteneur public d'un ami.
+ * Les erreurs sur les sous-dossiers sont ignorées pour ne pas bloquer
+ * la découverte ; une erreur à la racine remonte à l'appelant.
+ *
+ * @param {string} containerUrl
+ * @param {number} depth
+ * @param {Set<string>} visited
+ * @param {Array} items
+ */
+async function collectPublicResourceItems (
+  containerUrl,
+  depth,
+  visited,
+  items
+) {
+  if (depth > MAX_PUBLIC_DEPTH || items.length >= MAX_RESOURCES_PER_FRIEND) {
+    return
+  }
+
+  const normalized = containerUrl.endsWith('/')
+    ? containerUrl
+    : `${containerUrl}/`
+
+  if (visited.has(normalized)) return
+  visited.add(normalized)
+
+  let children
+  try {
+    children = await listContainer(normalized, { public: true })
+  } catch (error) {
+    if (depth === 0) throw error
+    return
+  }
+
+  for (const child of children) {
+    if (items.length >= MAX_RESOURCES_PER_FRIEND) break
+
+    if (child.isContainer) {
+      if (String(child.name || '').startsWith('.')) continue
+      await collectPublicResourceItems(child.url, depth + 1, visited, items)
+    } else if (isPublicResourceFile(child)) {
+      items.push(child)
+    }
+  }
 }
 
 /**
@@ -162,7 +238,8 @@ export function dedupeResources (resources = []) {
  */
 export async function loadFriends (webId) {
   if (isMockMode()) {
-    return MOCK_FRIENDS.map(withFriendUrls)
+    const profile = getMockProfile()
+    return (profile.knows || []).map(mockFriendFromWebId)
   }
 
   if (!webId) {
@@ -192,6 +269,7 @@ export async function loadFriends (webId) {
           podRoot: '',
           publicUrl: '',
           needsUrl: '',
+          skills: friendProfile?.skills || [],
           error: '',
           errorCode: 'no-storage'
         }
@@ -202,6 +280,7 @@ export async function loadFriends (webId) {
         name,
         profileUrl,
         podRoot: friendProfile.storage,
+        skills: friendProfile.skills || [],
         error: '',
         errorCode: ''
       })
@@ -213,6 +292,7 @@ export async function loadFriends (webId) {
         podRoot: '',
         publicUrl: '',
         needsUrl: '',
+        skills: [],
         error: error?.message || String(error),
         errorCode: 'unreachable'
       }
@@ -227,10 +307,22 @@ export async function loadFriends (webId) {
  * silencieusement ; une erreur réseau est conservée pour l'affichage.
  *
  * @param {string} webId WebID de l'utilisateur courant.
- * @returns {Promise<{ friends: Array, needs: Array, resources: Array, loadedAt: string }>}
+ * @returns {Promise<{ friends: Array, needs: Array, resources: Array, ownSkills: string[], loadedAt: string }>}
  */
 export async function loadFriendDiscovery (webId) {
   const friends = await loadFriends(webId)
+
+  let ownSkills = []
+  if (isMockMode()) {
+    ownSkills = getMockProfile().skills || []
+  } else {
+    try {
+      const ownProfile = await fetchWebIdProfile(webId)
+      ownSkills = ownProfile?.skills || []
+    } catch {
+      // Le profil de l'utilisateur reste facultatif pour la découverte.
+    }
+  }
 
   const detailedFriends = await Promise.all(friends.map(async (friend) => {
     if (friend.error || !friend.publicUrl) {
@@ -246,8 +338,16 @@ export async function loadFriendDiscovery (webId) {
     const [needsResult, resourcesResult] = await Promise.allSettled([
       readFileInPod(friend.needsUrl, { public: true })
         .then((content) => normalizeFriendNeeds(content, friend)),
-      listContainer(friend.publicUrl, { public: true })
-        .then((items) => normalizeFriendResources(items, friend))
+      (async () => {
+        const items = []
+        await collectPublicResourceItems(
+          friend.publicUrl,
+          0,
+          new Set(),
+          items
+        )
+        return normalizeFriendResources(items, friend)
+      })()
     ])
 
     return {
@@ -274,6 +374,7 @@ export async function loadFriendDiscovery (webId) {
     resources: dedupeResources(
       detailedFriends.flatMap((friend) => friend.resources)
     ),
+    ownSkills,
     loadedAt: new Date().toISOString()
   }
 }

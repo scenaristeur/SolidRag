@@ -4,12 +4,52 @@
       <div>
         <h2>{{ $t('discover.title') }}</h2>
         <p class="hint">{{ $t('discover.subtitle') }}</p>
+        <div v-if="isLoggedIn" class="own-skills">
+          <span class="friend-skills-label">{{ $t('discover.mySkills') }}</span>
+          <span
+            v-for="skill in ownSkills"
+            :key="skill"
+            class="skill-chip"
+          >
+            {{ skill }}
+            <button
+              type="button"
+              class="skill-remove"
+              :aria-label="$t('discover.removeSkillLabel', { name: skill })"
+              :disabled="profileBusy"
+              @click="removeSkill(skill)"
+            >×</button>
+            <button
+              type="button"
+              class="skill-edit"
+              :aria-label="$t('discover.editSkillLabel', { name: skill })"
+              :disabled="profileBusy"
+              @click="openSkillEdit(skill)"
+            >✏️</button>
+          </span>
+          <form class="inline-form skill-form" @submit.prevent="addSkill">
+            <input
+              v-model="newSkillName"
+              type="text"
+              :placeholder="$t('discover.skillPlaceholder')"
+              :aria-label="$t('discover.skillLabel')"
+              :disabled="profileBusy"
+            />
+            <button
+              type="submit"
+              class="btn btn-sm btn-outline"
+              :disabled="profileBusy || !newSkillName.trim()"
+            >
+              {{ $t('discover.addSkillSubmit') }}
+            </button>
+          </form>
+        </div>
       </div>
       <button
         v-if="isLoggedIn"
         type="button"
         class="btn btn-sm btn-outline"
-        :disabled="discoveryLoading"
+        :disabled="discoveryLoading || profileBusy"
         @click="refresh"
       >
         {{ discoveryLoading ? $t('common.loading') : $t('discover.refresh') }}
@@ -42,6 +82,22 @@
           &lt;{{ user?.webId || 'https://vous.example/profile/card#me' }}&gt;
           foaf:knows &lt;https://ami.example/profile/card#me&gt; .
         </code>
+        <form class="inline-form add-friend-form" @submit.prevent="addFriend">
+          <input
+            v-model="newFriendWebId"
+            type="url"
+            :placeholder="$t('discover.friendPlaceholder')"
+            :aria-label="$t('discover.friendLabel')"
+            :disabled="profileBusy"
+          />
+          <button
+            type="submit"
+            class="btn btn-sm btn-primary"
+            :disabled="profileBusy || !newFriendWebId.trim()"
+          >
+            {{ $t('discover.addFriendSubmit') }}
+          </button>
+        </form>
       </section>
 
       <template v-if="friends.length > 0">
@@ -60,6 +116,24 @@
 
         <section class="discovery-section">
           <h3>{{ $t('discover.friendsTitle', { count: friends.length }) }}</h3>
+
+          <form class="inline-form add-friend-form" @submit.prevent="addFriend">
+            <input
+              v-model="newFriendWebId"
+              type="url"
+              :placeholder="$t('discover.friendPlaceholder')"
+              :aria-label="$t('discover.friendLabel')"
+              :disabled="profileBusy"
+            />
+            <button
+              type="submit"
+              class="btn btn-sm btn-primary"
+              :disabled="profileBusy || !newFriendWebId.trim()"
+            >
+              {{ $t('discover.addFriendSubmit') }}
+            </button>
+          </form>
+
           <ul class="friend-list">
             <li
               v-for="friend in friends"
@@ -73,16 +147,35 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >{{ friend.webId }}</a>
+                <div v-if="friend.skills && friend.skills.length" class="friend-skills">
+                  <span class="friend-skills-label">{{ $t('discover.skillsLabel') }}</span>
+                  <span
+                    v-for="skill in friend.skills"
+                    :key="skill"
+                    class="skill-chip"
+                  >{{ skill }}</span>
+                </div>
                 <p v-if="friendStatus(friend)" class="friend-error">
                   {{ friendStatus(friend) }}
                 </p>
               </div>
-              <span class="friend-counts">
-                {{ $t('discover.friendCounts', {
-                  needs: friend.needs.length,
-                  resources: friend.resources.length
-                }) }}
-              </span>
+              <div class="friend-side">
+                <span class="friend-counts">
+                  {{ $t('discover.friendCounts', {
+                    needs: friend.needs.length,
+                    resources: friend.resources.length
+                  }) }}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline danger"
+                  :aria-label="$t('discover.removeFriendLabel', { name: friend.name })"
+                  :disabled="profileBusy"
+                  @click="removeFriend(friend)"
+                >
+                  {{ $t('discover.removeFriend') }}
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -166,6 +259,10 @@
                 </span>
                 <div class="resource-main">
                   <strong>{{ resource.name }}</strong>
+                  <span
+                    v-if="resource.relativePath && resource.relativePath !== resource.name"
+                    class="resource-path"
+                  >{{ resource.relativePath }}</span>
                   <p class="card-meta">
                     <span>{{ resource.sourceName }}</span>
                     <span v-if="resource.modified"> · {{ formatDate(resource.modified) }}</span>
@@ -215,27 +312,79 @@
       :resource-title="contactResource.title"
       @close="showContactDialog = false"
     />
+
+    <ModalSheet
+      :open="showSkillEdit"
+      :title="$t('discover.editSkillTitle')"
+      @close="closeSkillEdit"
+    >
+      <form @submit.prevent="saveSkillEdit">
+        <div class="form-group">
+          <label for="editSkillName">{{ $t('discover.skillNameLabel') }}</label>
+          <input
+            id="editSkillName"
+            v-model="editSkillName"
+            type="text"
+            required
+            :placeholder="$t('discover.skillPlaceholder')"
+          />
+        </div>
+        <div class="form-actions">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            :disabled="profileBusy || !editSkillName.trim()"
+          >
+            {{ $t('discover.saveSkill') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline"
+            @click="closeSkillEdit"
+          >
+            {{ $t('common.cancel') }}
+          </button>
+        </div>
+      </form>
+    </ModalSheet>
   </div>
 </template>
 
 <script>
 import { mapGetters } from 'vuex'
 import { readFileInPod } from '../services/solid'
+import {
+  addFriendToProfile,
+  addSkillToProfile,
+  removeFriendFromProfile,
+  removeSkillFromProfile,
+  renameSkillInProfile
+} from '../services/profileEdit'
 import { parseDocumentMarkdown } from '../services/document'
+import { notifyError, notifySuccess } from '../services/notifications'
+import { confirmAction } from '../services/confirm'
 import { getUserFacingError } from '../utils/errors'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 import DocumentViewer from '../components/DocumentViewer.vue'
 import ContactDialog from '../components/ContactDialog.vue'
+import ModalSheet from '../components/ModalSheet.vue'
 
 export default {
   name: 'DiscoverView',
   components: {
     DocumentViewer,
-    ContactDialog
+    ContactDialog,
+    ModalSheet
   },
   data () {
     return {
       filter: '',
+      newFriendWebId: '',
+      newSkillName: '',
+      profileBusy: false,
+      showSkillEdit: false,
+      editingSkill: '',
+      editSkillName: '',
       viewer: {
         open: false,
         title: '',
@@ -263,6 +412,7 @@ export default {
       'friends',
       'friendNeeds',
       'friendResources',
+      'ownSkills',
       'discoveryLoadedAt',
       'discoveryLoading',
       'discoveryError'
@@ -316,6 +466,132 @@ export default {
 
     refresh () {
       this.loadDiscovery(true)
+    },
+
+    async addFriend () {
+      if (!this.newFriendWebId.trim()) return
+
+      this.profileBusy = true
+      try {
+        const friendWebId = await addFriendToProfile(
+          this.user.webId,
+          this.newFriendWebId
+        )
+        this.newFriendWebId = ''
+        notifySuccess(this.$t('discover.friendAdded', {
+          name: getWebIdDisplayName(friendWebId)
+        }))
+        await this.loadDiscovery(true)
+      } catch (error) {
+        notifyError(this.$t('discover.profileError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.profileBusy = false
+      }
+    },
+
+    async removeFriend (friend) {
+      const confirmed = await confirmAction({
+        title: this.$t('discover.removeFriendTitle'),
+        message: this.$t('discover.removeFriendMessage', { name: friend.name }),
+        confirmLabel: this.$t('discover.removeFriend'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      this.profileBusy = true
+      try {
+        await removeFriendFromProfile(this.user.webId, friend.webId)
+        notifySuccess(this.$t('discover.friendRemoved', { name: friend.name }))
+        await this.loadDiscovery(true)
+      } catch (error) {
+        notifyError(this.$t('discover.profileError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.profileBusy = false
+      }
+    },
+
+    async addSkill () {
+      if (!this.newSkillName.trim()) return
+
+      this.profileBusy = true
+      try {
+        const skill = await addSkillToProfile(
+          this.user.webId,
+          this.newSkillName
+        )
+        this.newSkillName = ''
+        notifySuccess(this.$t('discover.skillAdded', { name: skill }))
+        await this.loadDiscovery(true)
+      } catch (error) {
+        notifyError(this.$t('discover.profileError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.profileBusy = false
+      }
+    },
+
+    async removeSkill (skill) {
+      const confirmed = await confirmAction({
+        title: this.$t('discover.removeSkillTitle'),
+        message: this.$t('discover.removeSkillMessage', { name: skill }),
+        confirmLabel: this.$t('discover.removeSkill'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      this.profileBusy = true
+      try {
+        await removeSkillFromProfile(this.user.webId, skill)
+        notifySuccess(this.$t('discover.skillRemoved', { name: skill }))
+        await this.loadDiscovery(true)
+      } catch (error) {
+        notifyError(this.$t('discover.profileError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.profileBusy = false
+      }
+    },
+
+    openSkillEdit (skill) {
+      this.editingSkill = skill
+      this.editSkillName = skill
+      this.showSkillEdit = true
+    },
+
+    closeSkillEdit () {
+      this.showSkillEdit = false
+      this.editingSkill = ''
+      this.editSkillName = ''
+    },
+
+    async saveSkillEdit () {
+      if (!this.editSkillName.trim()) return
+
+      this.profileBusy = true
+      try {
+        const skill = await renameSkillInProfile(
+          this.user.webId,
+          this.editingSkill,
+          this.editSkillName
+        )
+        notifySuccess(this.$t('discover.skillRenamed', { name: skill }))
+        this.closeSkillEdit()
+        await this.loadDiscovery(true)
+      } catch (error) {
+        notifyError(this.$t('discover.profileError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.profileBusy = false
+      }
     },
 
     friendStatus (friend) {
@@ -522,6 +798,70 @@ export default {
   margin-bottom: 0.35rem;
 }
 
+.own-skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.inline-form input {
+  flex: 1;
+  min-width: 12rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #cfd8dc;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.skill-form {
+  flex: 1 1 100%;
+  margin: 0.35rem 0 0;
+}
+
+.skill-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0 0 0.25rem;
+}
+
+.skill-edit {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0 0 0.2rem;
+}
+
+.skill-remove:disabled,
+.skill-edit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
 .hint {
   color: #6c757d;
   font-size: 0.9rem;
@@ -610,6 +950,29 @@ export default {
   font-size: 0.85rem;
 }
 
+.friend-skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.friend-skills-label {
+  color: #546e7a;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.skill-chip {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #e3f2fd;
+  color: #0d47a1;
+  font-size: 0.78rem;
+}
+
 .friend-error {
   color: #c62828;
   font-size: 0.85rem;
@@ -621,6 +984,19 @@ export default {
   color: #546e7a;
   font-size: 0.8rem;
   text-align: right;
+}
+
+.friend-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.btn.danger {
+  color: #c62828;
+  border-color: #c62828;
 }
 
 .need-card {
@@ -663,6 +1039,12 @@ export default {
   overflow-wrap: anywhere;
 }
 
+.resource-path {
+  color: #90a4ae;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
 .card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -702,6 +1084,10 @@ export default {
   .friend-counts {
     text-align: left;
   }
+
+  .friend-side {
+    align-items: flex-start;
+  }
 }
 
 [data-theme="dark"] .friend-card,
@@ -713,14 +1099,35 @@ export default {
 
 [data-theme="dark"] .friend-counts,
 [data-theme="dark"] .card-meta,
+[data-theme="dark"] .resource-path,
 [data-theme="dark"] .hint {
   color: #b0bec5;
+}
+
+[data-theme="dark"] .friend-skills-label {
+  color: #b0bec5;
+}
+
+[data-theme="dark"] .skill-chip {
+  background: #1e3a5f;
+  color: #90caf9;
 }
 
 [data-theme="dark"] .discover-filter input {
   background: #262626;
   color: #e6e6e6;
   border-color: #3a3a3a;
+}
+
+[data-theme="dark"] .inline-form input {
+  background: #262626;
+  color: #e6e6e6;
+  border-color: #3a3a3a;
+}
+
+[data-theme="dark"] .btn.danger {
+  color: #ef9a9a;
+  border-color: #ef9a9a;
 }
 
 [data-theme="dark"] .empty-state {

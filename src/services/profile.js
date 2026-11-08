@@ -2,9 +2,12 @@ import {
   getSolidDataset,
   getThing,
   getStringNoLocale,
-  getUrlAll
+  getStringNoLocaleAll,
+  getUrlAll,
+  toRdfJsDataset
 } from '@inrupt/solid-client'
 import { isMockMode, publicFetch, session } from './solid'
+import { getMockProfile } from './profileMock'
 import { getWebIdDisplayName } from '../utils/webid'
 
 const FOAF_NAME = 'http://xmlns.com/foaf/0.1/name'
@@ -13,6 +16,12 @@ const NS_SOLID = 'http://www.w3.org/ns/solid/terms#'
 const NS_PIM_SPACE = 'http://www.w3.org/ns/pim/space#'
 
 export const FOAF_KNOWS = 'http://xmlns.com/foaf/0.1/knows'
+export const SCHEMA_NAME = 'http://schema.org/name'
+export const SCHEMA_SKILLS = 'http://schema.org/skills'
+export const SCHEMA_KNOWS_ABOUT = 'http://schema.org/knowsAbout'
+export const SOLID_PUBLIC_ID = `${NS_SOLID}publicId`
+
+export const SKILL_PREDICATES = [SCHEMA_SKILLS, SCHEMA_KNOWS_ABOUT]
 
 const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000
 const profileCache = new Map()
@@ -33,9 +42,122 @@ function normalizeStorageUrl (url) {
   return url.endsWith('/') ? url : `${url}/`
 }
 
+function literalNameFromSubject (rdfDataset, subjectValue) {
+  for (const quad of rdfDataset) {
+    if (
+      quad.subject.value === subjectValue &&
+      quad.predicate.value === SCHEMA_NAME
+    ) {
+      return quad.object.value
+    }
+  }
+  return ''
+}
+
+function resolveSkillEntry (dataset, rdfDataset, ref) {
+  const skillThing = getThing(dataset, ref)
+  const directName = skillThing
+    ? getStringNoLocale(skillThing, SCHEMA_NAME)
+    : ''
+  if (directName) {
+    return { name: directName, publicId: '', publicIdType: '' }
+  }
+
+  for (const quad of rdfDataset) {
+    if (
+      quad.subject.value !== ref ||
+      quad.predicate.value !== SOLID_PUBLIC_ID
+    ) {
+      continue
+    }
+
+    if (quad.object.termType === 'NamedNode') {
+      const target = getThing(dataset, quad.object.value)
+      const name = target ? getStringNoLocale(target, SCHEMA_NAME) : ''
+      if (name) {
+        return {
+          name,
+          publicId: quad.object.value,
+          publicIdType: 'NamedNode'
+        }
+      }
+    } else {
+      const name = literalNameFromSubject(rdfDataset, quad.object.value)
+      if (name) {
+        return {
+          name,
+          publicId: quad.object.value,
+          publicIdType: 'BlankNode'
+        }
+      }
+    }
+  }
+
+  return null
+}
+
 /**
- * Lit le profil public d'un WebID : nom, stockage du Pod et amis déclarés
- * avec `foaf:knows`.
+ * Extrait les compétences détaillées d'un profil.
+ * Chaque entrée conserve le prédicat et la référence du nœud, nécessaires
+ * pour retirer proprement une compétence.
+ *
+ * @param {object} dataset SolidDataset du profil.
+ * @param {object} thing Sujet WebID.
+ * @returns {Array<{ name: string, ref: string, predicate: string, literal: boolean, publicId: string, publicIdType: string }>}
+ */
+export function readSkillEntries (dataset, thing) {
+  const entries = []
+
+  for (const predicate of SKILL_PREDICATES) {
+    for (const name of getStringNoLocaleAll(thing, predicate)) {
+      const trimmed = String(name).trim()
+      if (trimmed) {
+        entries.push({
+          name: trimmed,
+          ref: '',
+          predicate,
+          literal: true,
+          publicId: '',
+          publicIdType: ''
+        })
+      }
+    }
+
+    const refs = [...new Set(getUrlAll(thing, predicate))]
+    if (refs.length === 0) continue
+
+    const rdfDataset = toRdfJsDataset(dataset)
+    for (const ref of refs) {
+      const resolved = resolveSkillEntry(dataset, rdfDataset, ref)
+      if (resolved?.name) {
+        entries.push({
+          name: String(resolved.name).trim(),
+          ref,
+          predicate,
+          literal: false,
+          publicId: resolved.publicId,
+          publicIdType: resolved.publicIdType
+        })
+      }
+    }
+  }
+
+  return entries
+}
+
+/**
+ * Extrait les noms de compétences uniques d'un profil.
+ * @param {object} dataset
+ * @param {object} thing
+ * @returns {string[]}
+ */
+export function readSkills (dataset, thing) {
+  return [...new Set(readSkillEntries(dataset, thing).map((entry) => entry.name))]
+}
+
+/**
+ * Lit le profil public d'un WebID : nom, stockage du Pod, amis déclarés
+ * avec `foaf:knows` et compétences.
  *
  * Le résultat est mis en cache quelques minutes pour éviter de refetcher
  * plusieurs fois le même profil lors d'une découverte. `force` contourne
@@ -43,10 +165,25 @@ function normalizeStorageUrl (url) {
  *
  * @param {string} webId
  * @param {{ force?: boolean, public?: boolean }} [options]
- * @returns {Promise<{ webId: string, name: string, storage: string, knows: string[] } | null>}
+ * @returns {Promise<{ webId: string, name: string, storage: string, knows: string[], skills: string[], skillEntries: Array } | null>}
  */
 export async function fetchWebIdProfile (webId, { force = false, public: usePublic = false } = {}) {
   if (!webId) return null
+
+  if (isMockMode()) {
+    const mock = getMockProfile()
+    return {
+      ...mock,
+      skillEntries: (mock.skills || []).map((name) => ({
+        name,
+        ref: '',
+        predicate: SCHEMA_SKILLS,
+        literal: true,
+        publicId: '',
+        publicIdType: ''
+      }))
+    }
+  }
 
   if (!force) {
     const cached = profileCache.get(webId)
@@ -61,6 +198,7 @@ export async function fetchWebIdProfile (webId, { force = false, public: usePubl
   })
   const thing = getThing(dataset, webId) || getThing(dataset, profileUrl)
 
+  const skillEntries = thing ? readSkillEntries(dataset, thing) : []
   const profile = thing
     ? {
         webId,
@@ -74,9 +212,18 @@ export async function fetchWebIdProfile (webId, { force = false, public: usePubl
           getUrlAll(thing, `${NS_PIM_SPACE}space`)[0] ||
           ''
         ),
-        knows: getUrlAll(thing, FOAF_KNOWS)
+        knows: getUrlAll(thing, FOAF_KNOWS),
+        skills: [...new Set(skillEntries.map((entry) => entry.name))],
+        skillEntries
       }
-    : { webId, name: '', storage: '', knows: [] }
+    : {
+        webId,
+        name: '',
+        storage: '',
+        knows: [],
+        skills: [],
+        skillEntries: []
+      }
 
   profileCache.set(webId, { profile, timestamp: Date.now() })
   return profile

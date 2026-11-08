@@ -61,4 +61,18 @@ describe.skipIf(!LIVE)('Solid live (lecture seule)', () => {
     expect(profile.storage).toBe('https://spoggy32.solidcommunity.net/')
     expect(Array.isArray(profile.knows)).toBe(true)
   })
+
+  it('extrait les compétences d’un profil WebID réel', async () => {
+    const webId = process.env.SOLID_RAG_WEB_ID ||
+      'https://connect.solidcommunity.net/profile/card#me'
+    const { fetchWebIdProfile } = await import('./profile')
+    const profile = await fetchWebIdProfile(webId, {
+      force: true,
+      public: true
+    })
+
+    expect(profile).toBeTruthy()
+    expect(Array.isArray(profile.skills)).toBe(true)
+    expect(profile.skills.length).toBeGreaterThan(0)
+  })
 })
