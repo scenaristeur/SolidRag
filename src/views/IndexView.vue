@@ -54,6 +54,41 @@
           </div>
         </div>
 
+        <div class="index-tools">
+          <label class="deep-check">
+            <input
+              v-model="deepCheck"
+              type="checkbox"
+              :disabled="loading || reindexing"
+              @change="loadStatus"
+            />
+            {{ $t('index.deepCheck') }}
+          </label>
+
+          <div class="folder-reindex">
+            <select
+              v-model="selectedFolder"
+              :aria-label="$t('index.folder.label')"
+              :disabled="loading || reindexing"
+            >
+              <option value="">{{ $t('index.folder.choose') }}</option>
+              <option
+                v-for="folder in folders"
+                :key="folder.url"
+                :value="folder.url"
+              >{{ folder.label }}</option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              :disabled="!selectedFolder || loading || reindexing"
+              @click="reindexFolder"
+            >
+              {{ $t('index.reindexFolder') }}
+            </button>
+          </div>
+        </div>
+
         <div v-if="reindexing" class="progress" role="status">
           <div class="progress-track">
             <div class="progress-bar" :style="{ width: progressPercent + '%' }"></div>
@@ -118,6 +153,7 @@
 <script>
 import { mapGetters } from 'vuex'
 import {
+  filterFilesForFolder,
   getPublicIndexStatus,
   reindexPublicFile,
   reindexPublicFolder
@@ -147,6 +183,8 @@ export default {
       reindexing: false,
       error: '',
       lastRun: '',
+      deepCheck: true,
+      selectedFolder: '',
       progressCurrent: 0,
       progressTotal: 0
     }
@@ -167,6 +205,28 @@ export default {
     progressPercent () {
       if (!this.progressTotal) return 0
       return Math.round((this.progressCurrent / this.progressTotal) * 100)
+    },
+    folders () {
+      const publicUrl = this.status.publicUrl
+      const map = new Map()
+      if (publicUrl) map.set(publicUrl, this.$t('index.folder.root'))
+
+      for (const file of this.status.files) {
+        if (!file.containerUrl || map.has(file.containerUrl)) continue
+        const relative = publicUrl && file.containerUrl.startsWith(publicUrl)
+          ? file.containerUrl.slice(publicUrl.length).replace(/\/$/, '')
+          : file.containerUrl
+        map.set(file.containerUrl, relative || this.$t('index.folder.root'))
+      }
+
+      return [...map.entries()]
+        .map(([url, label]) => ({ url, label }))
+        .sort((a, b) => a.label.localeCompare(b.label, this.$i18n.locale))
+    },
+    selectedFolderLabel () {
+      return this.folders.find(
+        (folder) => folder.url === this.selectedFolder
+      )?.label || ''
     }
   },
   watch: {
@@ -185,7 +245,15 @@ export default {
       this.loading = true
       this.error = ''
       try {
-        this.status = await getPublicIndexStatus()
+        this.status = await getPublicIndexStatus({
+          deepCheck: this.deepCheck
+        })
+        if (
+          this.selectedFolder &&
+          !this.folders.some((folder) => folder.url === this.selectedFolder)
+        ) {
+          this.selectedFolder = ''
+        }
         this.lastRun = new Date().toISOString()
       } catch (error) {
         console.error('Chargement de l\'état de l\'index impossible :', error)
@@ -227,6 +295,55 @@ export default {
         }
       } catch (error) {
         console.error('Réindexation complète impossible :', error)
+        notifyError(this.$t('index.reindexError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.reindexing = false
+      }
+    },
+    async reindexFolder () {
+      if (!this.selectedFolder) return
+
+      const files = filterFilesForFolder(
+        this.status.files,
+        this.selectedFolder
+      ).filter((file) => file.status !== 'empty')
+
+      if (files.length === 0) {
+        notifyInfo(this.$t('index.folderEmpty'))
+        return
+      }
+
+      const folderLabel = this.selectedFolderLabel
+      this.reindexing = true
+      this.progressCurrent = 0
+      this.progressTotal = files.length
+      try {
+        const result = await reindexPublicFolder({
+          folderUrl: this.selectedFolder,
+          onProgress: ({ current, total }) => {
+            this.progressCurrent = current
+            this.progressTotal = total
+          }
+        })
+
+        this.status = result.status
+        this.lastRun = new Date().toISOString()
+
+        if (result.failed > 0) {
+          notifyWarning(this.$t('index.reindexWarning', {
+            count: result.reindexed,
+            failed: result.failed
+          }))
+        } else {
+          notifySuccess(this.$t('index.reindexFolderSuccess', {
+            count: result.reindexed,
+            folder: folderLabel
+          }))
+        }
+      } catch (error) {
+        console.error('Réindexation du dossier impossible :', error)
         notifyError(this.$t('index.reindexError', {
           error: this.friendlyError(error)
         }))
@@ -339,6 +456,45 @@ export default {
 
 .summary-card.missing {
   border-left: 4px solid #c62828;
+}
+
+.index-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+}
+
+.deep-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.folder-reindex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.folder-reindex select {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #cfd8dc;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+[data-theme="dark"] .folder-reindex select {
+  background: #262626;
+  color: #e6e6e6;
+  border-color: #3a3a3a;
 }
 
 .summary-card.neutral {

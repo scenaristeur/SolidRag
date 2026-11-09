@@ -74,11 +74,11 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Auteurs reliés à leur profil Solid
 
 ### 5. État de l'index Albert
-- Page **Index** : liste des fichiers indexables du dossier public du Pod
+- Page **Index** : liste des fichiers indexables du dossier public du Pod, y compris les sous-dossiers
 - Statut par fichier : à jour, obsolète, non indexé, vide, à vérifier
-- Comparaison de la date de modification du Pod et de la date d'indexation Albert (la taille Albert n'est pas comparable)
+- Comparaison par hash du contenu (cache local) en priorité, avec repli sur les dates Pod/Albert
 - Seuls les fichiers du dossier public sont affichés
-- Réindexation individuelle ou complète du dossier public
+- Réindexation individuelle, par sous-dossier ou complète du dossier public
 - Progression de la réindexation et résumé des succès / échecs
 
 ### 6. Personnalisation

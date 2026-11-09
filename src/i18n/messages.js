@@ -522,6 +522,15 @@ export const messages = {
       reindexSuccess: '{count} fichier(s) réindexé(s).',
       reindexWarning: '{count} fichier(s) réindexé(s), {failed} échec(s).',
       reindexError: 'Impossible de réindexer : {error}',
+      reindexFolder: 'Réindexer ce dossier',
+      reindexFolderSuccess: '{count} fichier(s) réindexé(s) dans {folder}.',
+      folderEmpty: 'Aucun fichier indexable dans ce dossier.',
+      deepCheck: 'Vérifier le contenu par hash',
+      folder: {
+        label: 'Dossier à réindexer',
+        choose: 'Choisir un dossier…',
+        root: 'Racine publique'
+      },
       empty: 'Aucun fichier indexable dans le dossier public.',
       loginRequired: 'Connectez-vous à votre Pod pour vérifier l’index.',
       summary: {
@@ -550,6 +559,7 @@ export const messages = {
       },
       reason: {
         'pod-newer': 'Fichier Pod plus récent que l’index.',
+        'content-changed': 'Contenu modifié depuis l’indexation.',
         'not-indexed': 'Aucun document Albert pour ce fichier.',
         'no-metadata': 'Métadonnées insuffisantes pour comparer.',
         'in-sync': 'Index synchronisé.',
@@ -1150,6 +1160,15 @@ export const messages = {
       reindexSuccess: '{count} file(s) reindexed.',
       reindexWarning: '{count} file(s) reindexed, {failed} failed.',
       reindexError: 'Unable to reindex: {error}',
+      reindexFolder: 'Reindex this folder',
+      reindexFolderSuccess: '{count} file(s) reindexed in {folder}.',
+      folderEmpty: 'No indexable file in this folder.',
+      deepCheck: 'Verify content by hash',
+      folder: {
+        label: 'Folder to reindex',
+        choose: 'Choose a folder…',
+        root: 'Public root'
+      },
       empty: 'No indexable file in the public folder.',
       loginRequired: 'Sign in to your Pod to check the index.',
       summary: {
@@ -1178,6 +1197,7 @@ export const messages = {
       },
       reason: {
         'pod-newer': 'Pod file is newer than the index.',
+        'content-changed': 'Content changed since indexing.',
         'not-indexed': 'No Albert document for this file.',
         'no-metadata': 'Not enough metadata to compare.',
         'in-sync': 'Index is in sync.',

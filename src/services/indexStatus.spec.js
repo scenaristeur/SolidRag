@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { computeIndexStatus } from './indexStatus'
+import {
+  computeIndexStatus,
+  filterFilesForFolder,
+  hashContent
+} from './indexStatus'
 
 function seconds (iso) {
   return Math.floor(new Date(iso).getTime() / 1000)
@@ -133,5 +137,64 @@ describe('computeIndexStatus', () => {
     })
 
     expect(status.files[0].status).toBe('unknown')
+  })
+
+  it('calcule une empreinte de contenu déterministe', () => {
+    expect(hashContent('même contenu')).toBe(hashContent('même contenu'))
+    expect(hashContent('contenu A')).not.toBe(hashContent('contenu B'))
+  })
+
+  it('utilise le hash quand il est disponible, même si les dates divergent', () => {
+    const docUrl = `${publicUrl}doc.md`
+    const status = computeIndexStatus({
+      publicUrl,
+      podFiles: [file('doc.md', '2026-01-03T10:00:00.000Z', 100)],
+      albertDocuments: [{
+        id: 1,
+        name: 'doc.md',
+        created: seconds('2026-01-01T10:00:00.000Z'),
+        size: 100
+      }],
+      hashes: { [docUrl]: 'abcd1234' },
+      contentHashes: { [docUrl]: 'abcd1234' }
+    })
+
+    expect(status.files[0].status).toBe('up-to-date')
+    expect(status.files[0].reason).toBe('in-sync')
+  })
+
+  it('détecte un contenu modifié malgré des dates cohérentes', () => {
+    const docUrl = `${publicUrl}doc.md`
+    const status = computeIndexStatus({
+      publicUrl,
+      podFiles: [file('doc.md', '2026-01-02T10:00:00.000Z', 100)],
+      albertDocuments: [{
+        id: 1,
+        name: 'doc.md',
+        created: seconds('2026-01-02T10:05:00.000Z'),
+        size: 100
+      }],
+      hashes: { [docUrl]: 'abcd1234' },
+      contentHashes: { [docUrl]: 'ffff0000' }
+    })
+
+    expect(status.files[0].status).toBe('outdated')
+    expect(status.files[0].reason).toBe('content-changed')
+  })
+
+  it('filtre les fichiers d’un sous-dossier', () => {
+    const nested = {
+      ...file('projet.md', '2026-01-02T10:00:00.000Z', 70),
+      url: `${publicUrl}projets/projet.md`,
+      containerUrl: `${publicUrl}projets/`
+    }
+    const files = [file('racine.md', '2026-01-02T10:00:00.000Z', 100), nested]
+
+    expect(
+      filterFilesForFolder(files, `${publicUrl}projets/`)
+        .map((item) => item.name)
+    ).toEqual(['projet.md'])
+    expect(filterFilesForFolder(files, publicUrl)).toHaveLength(2)
+    expect(filterFilesForFolder(files, '')).toHaveLength(2)
   })
 })

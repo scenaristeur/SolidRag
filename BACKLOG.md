@@ -97,8 +97,8 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 
 ### 1. Index Albert avancé
 - [ ] Réindexation planifiée (à l'ouverture ou périodique).
-- [ ] Réindexation d'un sous-dossier uniquement.
-- [ ] Comparaison fine du contenu (hash) plutôt que la seule date.
+- [x] Réindexation d'un sous-dossier uniquement.
+- [x] Comparaison fine du contenu (hash) plutôt que la seule date.
 - [ ] Historique des réindexations.
 **Faisabilité : élevée. Complexité : moyenne.**
 

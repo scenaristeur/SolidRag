@@ -72,13 +72,14 @@ test.describe('État de l\'index Albert', () => {
 
     await expect(page.locator('.summary-card.ok strong')).toHaveText('1')
     await expect(page.locator('.summary-card.warn strong')).toHaveText('1')
-    await expect(page.locator('.summary-card.missing strong')).toHaveText('1')
+    await expect(page.locator('.summary-card.missing strong')).toHaveText('2')
 
     const row = (name) => page.locator('.file-row', { hasText: name })
 
     await expect(row('up-to-date.md').locator('.badge')).toHaveText('À jour')
     await expect(row('outdated.md').locator('.badge')).toHaveText('Obsolète')
     await expect(row('missing.md').locator('.badge')).toHaveText('Non indexé')
+    await expect(row('projet.md').locator('.badge')).toHaveText('Non indexé')
     await expect(row('needs.md').locator('.badge')).toHaveText('Vide')
 
     // Les documents présents dans Albert mais absents du dossier public
@@ -93,7 +94,24 @@ test.describe('État de l\'index Albert', () => {
 
     await page.getByRole('button', { name: 'Réindexer tout le dossier public' }).click()
 
-    await expect(page.locator('.toast', { hasText: '3 fichier(s) réindexé(s)' }))
+    await expect(page.locator('.toast', { hasText: '4 fichier(s) réindexé(s)' }))
       .toBeVisible({ timeout: 10000 })
+
+    // Après réindexation, le hash du contenu prime sur les dates Albert.
+    const row = (name) => page.locator('.file-row', { hasText: name })
+    await expect(row('outdated.md').locator('.badge')).toHaveText('À jour')
+  })
+
+  test('réindexe uniquement un sous-dossier public', async ({ page }) => {
+    await mockAlbert(page)
+    await login(page)
+    await page.goto('/index')
+
+    await page.getByLabel('Dossier à réindexer').selectOption({ label: 'projets' })
+    await page.getByRole('button', { name: 'Réindexer ce dossier' }).click()
+
+    await expect(page.locator('.toast', {
+      hasText: '1 fichier(s) réindexé(s) dans projets'
+    })).toBeVisible({ timeout: 10000 })
   })
 })

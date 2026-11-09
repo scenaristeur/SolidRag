@@ -22,6 +22,8 @@ const INDEXABLE_RE = /\.(md|markdown|txt|html)$/i
 const MAX_DEPTH = 4
 const MAX_FILES = 300
 const DATE_TOLERANCE_MS = 60000
+const INDEX_HASH_STORAGE_KEY = 'solid-albert-index-hashes'
+const HASH_CONCURRENCY = 4
 
 async function getPublicUrl () {
   const root = await getPodRoot()
@@ -92,14 +94,114 @@ function expectedAlbertName (file) {
     : file.name
 }
 
-function compareFile (file, document) {
+/**
+ * Calcule une empreinte FNV-1a 32 bits du contenu.
+ * Suffisante pour détecter un changement de contenu sans dépendre du navigateur.
+ * @param {string} content
+ * @returns {string}
+ */
+export function hashContent (content) {
+  let hash = 0x811c9dc5
+  const text = String(content || '')
+
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193)
+  }
+
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function loadIndexHashes () {
+  try {
+    const stored = localStorage.getItem(INDEX_HASH_STORAGE_KEY)
+    return stored ? JSON.parse(stored) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveIndexHashes (hashes) {
+  try {
+    localStorage.setItem(INDEX_HASH_STORAGE_KEY, JSON.stringify(hashes))
+  } catch {
+    // localStorage indisponible : la comparaison par hash est ignorée.
+  }
+}
+
+function rememberIndexHash (file, content) {
+  const hashes = loadIndexHashes()
+  hashes[file.url] = hashContent(content)
+  saveIndexHashes(hashes)
+}
+
+function pruneIndexHashes (files) {
+  // Liste potentiellement tronquée : ne pas supprimer les empreintes des
+  // fichiers qui n'ont simplement pas été parcourus.
+  if (files.length >= MAX_FILES) return
+
+  const expected = new Set(files.map((file) => file.url))
+  const hashes = loadIndexHashes()
+  let changed = false
+
+  for (const url of Object.keys(hashes)) {
+    if (!expected.has(url)) {
+      delete hashes[url]
+      changed = true
+    }
+  }
+
+  if (changed) saveIndexHashes(hashes)
+}
+
+async function computeContentHashes (files, hashes) {
+  const result = {}
+  const targets = files.filter((file) => hashes[file.url])
+  let cursor = 0
+
+  async function worker () {
+    while (cursor < targets.length) {
+      const file = targets[cursor++]
+      try {
+        const content = await readFileInPod(file.url)
+        result[file.url] = hashContent(content)
+      } catch {
+        // Lecture impossible : on retombe sur la comparaison par date.
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(HASH_CONCURRENCY, targets.length) },
+      () => worker()
+    )
+  )
+
+  return result
+}
+
+/**
+ * Ne garde que les fichiers situés dans un dossier donné.
+ * @param {Array} files
+ * @param {string} folderUrl
+ * @returns {Array}
+ */
+export function filterFilesForFolder (files = [], folderUrl = '') {
+  if (!folderUrl) return files
+  const base = folderUrl.endsWith('/') ? folderUrl : `${folderUrl}/`
+  return files.filter((file) => file.url.startsWith(base))
+}
+
+function compareFile (file, document, cachedHash, contentHash) {
   const expectedName = expectedAlbertName(file)
   const base = {
     ...file,
     expectedName,
     albertId: document?.id ?? null,
     albertCreated: document?.created ?? null,
-    albertSize: document?.size ?? null
+    albertSize: document?.size ?? null,
+    contentHash: contentHash || ''
   }
 
   if (!document) {
@@ -107,6 +209,23 @@ function compareFile (file, document) {
       ...base,
       status: 'missing',
       reason: 'not-indexed'
+    }
+  }
+
+  // Comparaison fine : si une empreinte est connue, elle prime sur les dates.
+  if (cachedHash && contentHash) {
+    if (contentHash === cachedHash) {
+      return {
+        ...base,
+        status: 'up-to-date',
+        reason: 'in-sync'
+      }
+    }
+
+    return {
+      ...base,
+      status: 'outdated',
+      reason: 'content-changed'
     }
   }
 
@@ -150,21 +269,31 @@ function compareFile (file, document) {
  * @param {Array} params.podFiles
  * @param {Array} params.albertDocuments
  * @param {boolean} [params.needsEmpty]
+ * @param {object} [params.hashes] Empreintes connues, par nom Albert attendu.
+ * @param {object} [params.contentHashes] Empreintes recalculées, par nom Albert attendu.
  * @returns {object}
  */
 export function computeIndexStatus ({
   publicUrl = '',
   podFiles = [],
   albertDocuments = [],
-  needsEmpty = false
+  needsEmpty = false,
+  hashes = {},
+  contentHashes = {}
 }) {
   const byName = new Map(
     albertDocuments.map((document) => [document.name, document])
   )
 
   const files = podFiles.map((file) => {
-    const document = byName.get(expectedAlbertName(file))
-    const compared = compareFile(file, document)
+    const expectedName = expectedAlbertName(file)
+    const document = byName.get(expectedName)
+    const compared = compareFile(
+      file,
+      document,
+      hashes[file.url],
+      contentHashes[file.url]
+    )
 
     if (
       !document &&
@@ -206,9 +335,10 @@ export function computeIndexStatus ({
 
 /**
  * Lit le dossier public et l'index Albert, puis calcule l'état.
+ * @param {{ deepCheck?: boolean }} [options]
  * @returns {Promise<object>}
  */
-export async function getPublicIndexStatus () {
+export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
   const { publicUrl, files } = await collectPublicFiles()
 
   let needsEmpty = false
@@ -233,12 +363,28 @@ export async function getPublicIndexStatus () {
     throw error
   }
 
-  return computeIndexStatus({
+  const hashes = loadIndexHashes()
+  const indexedNames = new Set(
+    albertDocuments.map((document) => document.name)
+  )
+  const contentHashes = deepCheck
+    ? await computeContentHashes(
+      files.filter((file) => indexedNames.has(expectedAlbertName(file))),
+      hashes
+    )
+    : {}
+
+  const status = computeIndexStatus({
     publicUrl,
     podFiles: files,
     albertDocuments,
-    needsEmpty
+    needsEmpty,
+    hashes,
+    contentHashes
   })
+
+  pruneIndexHashes(files)
+  return status
 }
 
 /**
@@ -253,12 +399,14 @@ export async function reindexPublicFile (file) {
 
   if (file.url.endsWith(`/public/${SHARED_MARKDOWN_FILENAME}`)) {
     const needs = parseNeedCollectionMarkdown(content)
-    return syncSharedNeedsToAlbert(needs, file.url, content)
+    const result = await syncSharedNeedsToAlbert(needs, file.url, content)
+    rememberIndexHash(file, content)
+    return result
   }
 
   if (/\.(md|markdown)$/i.test(file.name)) {
     const { frontmatter } = parseDocumentMarkdown(content)
-    return reindexDocument({
+    const result = await reindexDocument({
       content,
       fileName: file.name,
       metadata: buildDocumentMetadata({
@@ -271,9 +419,11 @@ export async function reindexPublicFile (file) {
           : []
       })
     })
+    rememberIndexHash(file, content)
+    return result
   }
 
-  return reindexDocument({
+  const result = await reindexDocument({
     content,
     fileName: file.name,
     metadata: buildDocumentMetadata({
@@ -282,17 +432,21 @@ export async function reindexPublicFile (file) {
       date: new Date().toISOString()
     })
   })
+  rememberIndexHash(file, content)
+  return result
 }
 
 /**
- * Réindexe tout le dossier public.
+ * Réindexe tout le dossier public ou un sous-dossier.
  * @param {object} [options]
+ * @param {string} [options.folderUrl] Sous-dossier à réindexer.
  * @param {(progress: object) => void} [options.onProgress]
- * @returns {Promise<{ total: number, reindexed: number, failed: number, status: object }>}
+ * @returns {Promise<{ total: number, reindexed: number, failed: number, status: object, folderUrl: string }>}
  */
-export async function reindexPublicFolder ({ onProgress } = {}) {
-  const initial = await getPublicIndexStatus()
-  const files = initial.files.filter((file) => file.status !== 'empty')
+export async function reindexPublicFolder ({ folderUrl = '', onProgress } = {}) {
+  const initial = await getPublicIndexStatus({ deepCheck: false })
+  const scopedFiles = filterFilesForFolder(initial.files, folderUrl)
+  const files = scopedFiles.filter((file) => file.status !== 'empty')
 
   let reindexed = 0
   let failed = 0
@@ -326,13 +480,16 @@ export async function reindexPublicFolder ({ onProgress } = {}) {
     total: files.length,
     reindexed,
     failed,
-    status
+    status,
+    folderUrl
   }
 }
 
 export default {
   collectPublicFiles,
   getIndexedDocuments,
+  hashContent,
+  filterFilesForFolder,
   computeIndexStatus,
   getPublicIndexStatus,
   reindexPublicFile,

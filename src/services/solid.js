@@ -125,6 +125,21 @@ const MOCK_FILES = {
       modified: '2026-01-01T09:00:00.000Z',
       size: 80,
       content: '---\ntype: NeedCollection\nname: Besoins partagés\n---\n\n'
+    },
+    {
+      url: 'https://alice.example.com/public/projets/',
+      name: 'projets',
+      isContainer: true
+    }
+  ],
+  'https://alice.example.com/public/projets/': [
+    {
+      url: 'https://alice.example.com/public/projets/projet.md',
+      name: 'projet.md',
+      isContainer: false,
+      modified: '2026-01-02T10:00:00.000Z',
+      size: 70,
+      content: '---\nname: Projet\nuri: https://alice.example.com/public/projets/projet.md\n---\n\nContenu du projet.'
     }
   ],
   'https://alice.example.com/': [],
