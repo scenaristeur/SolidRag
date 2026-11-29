@@ -1,0 +1,270 @@
+# Réutiliser Solid-Albert Bridge dans une autre application
+
+Ce projet est structuré pour servir de socle : l’interface peut être remplacée
+sans réécrire les services Solid, Albert, profil, inbox ou index. Ce guide
+présente les briques extractibles, leurs dépendances et la marche à suivre.
+
+Pour comprendre les flux internes, lire d’abord
+[l’architecture](./ARCHITECTURE.md).
+
+## 1. Choisir son niveau de réutilisation
+
+| Scénario | Ce que vous gardez | Ce que vous remplacez | Effort |
+|---|---|---|---|
+| Application forkée | Tout le dépôt | Logo, textes, collection, configuration | Faible |
+| Nouveau front, même moteur | `src/services/`, `src/utils/`, `src/i18n/`, `server/` | `src/views/`, `src/components/`, `src/store/`, routeur | Moyen |
+| Backend RAG seul | `server/` | Tout le front | Faible |
+| Service Solid seul | `src/services/solid.js`, `document.js`, `profile.js` | Albert, inbox, UI | Faible à moyen |
+| Utilitaires seuls | `src/utils/`, parties pures de `src/services/` | reste | Très faible |
+
+La couche la plus stable est `src/services/`. Les vues ne contiennent aucune
+logique réseau critique : elles orchestrent les services et affichent les
+résultats.
+
+## 2. Dépendances par brique
+
+| Brique | Fichiers | Dépendances npm | Particularités |
+|---|---|---|---|
+| Proxy Albert | `server/index.js`, `server/rerank.js` | `express`, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `axios` | Node, variables sans `VITE_` |
+| Accès Pod | `src/services/solid.js` | `@inrupt/solid-client`, `@inrupt/solid-client-authn-browser`, `vue-i18n` | Navigateur, `window`, `sessionStorage` |
+| Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
+| Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
+| Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
+| Index | `src/services/indexStatus.js` | services `solid`, `albert`, `document`, `needs` | Cache hash dans `localStorage` |
+| Profil / amis | `src/services/profile.js`, `profileEdit.js`, `friends.js`, `profileMock.js` | `@inrupt/solid-client`, `vue-i18n` | RDF, `foaf:knows`, `schema:skills` |
+| Inbox | `src/services/inbox.js`, `inboxState.js` | `@inrupt/solid-client`, `js-yaml`, `vue-i18n` | `inboxState` utilise Vue `reactive` |
+| Recherche / cohérence / suggestions | `search.js`, `coherence.js`, `suggestions.js` | services ci-dessus | Parties pures facilement testables |
+| UI générique | `confirm.js`, `notifications.js` | `vue` | Peuvent être remplacées par l’hôte |
+
+Si l’application cible n’utilise pas Vue ou Vite, il faut fournir de petits
+adaptateurs pour `t()` (i18n), `import.meta.env` (configuration), `localStorage`
+et `window`. Les fonctions pures de `src/utils/` et de `document.js` sont
+directement réutilisables en Node.
+
+## 3. Intégration minimale
+
+### 3.1 Copier le proxy
+
+1. Copier `server/` et `.env.example`.
+2. Installer les dépendances serveur.
+3. Renseigner au minimum :
+
+```bash
+NODE_ENV=production
+ALBERT_API_KEY=...
+ALBERT_API_URL=https://albert.api.etalab.gouv.fr/v1/
+ALBERT_COLLECTION_NAME=mon-application
+ALLOWED_ORIGINS=https://mon-app.example
+```
+
+4. Démarrer avec `node server/index.js`.
+5. Pointer le front vers `VITE_ALBERT_PROXY_URL=https://mon-app.example`.
+
+Ne jamais déplacer `ALBERT_API_KEY` dans une variable `VITE_*`.
+
+### 3.2 Copier les services
+
+Copier les fichiers utiles de `src/services/` et `src/utils/`, puis conserver
+les imports relatifs. Le couple `document.js` + `solid.js` + `albert.js` suffit
+pour publier et interroger des documents.
+
+Exemple : publier un document puis l’indexer.
+
+```js
+import {
+  getPodRoot,
+  writeFileToPod,
+  getSessionInfo
+} from './services/solid'
+import {
+  buildDocumentMarkdown,
+  buildDocumentMetadata
+} from './services/document'
+import { reindexDocument } from './services/albert'
+
+const { webId } = getSessionInfo()
+const uri = `${await getPodRoot()}public/note.md`
+const title = 'Ma note'
+const body = 'Contenu de la note.'
+
+const markdown = buildDocumentMarkdown({ uri, title, body, author: webId })
+
+await writeFileToPod(
+  `${await getPodRoot()}public/`,
+  'note.md',
+  markdown,
+  'text/markdown'
+)
+
+await reindexDocument({
+  content: markdown,
+  fileName: 'note.md',
+  metadata: buildDocumentMetadata({ uri, author: webId })
+})
+```
+
+Conserver un `fileName` stable : le remplacement d’une ancienne version par
+Albert repose sur ce nom.
+
+Exemple : recherche RAG.
+
+```js
+import { searchAlbert, chatCompletion } from './services/albert'
+
+const results = await searchAlbert(question, {
+  collectionIds: [347486],
+  method: 'hybrid',
+  limit: 5,
+  rerank: true,
+  llm_filter: true
+})
+
+const answer = await chatCompletion([
+  { role: 'system', content: 'Réponds uniquement avec les sources fournies.' },
+  { role: 'user', content: question }
+])
+```
+
+`collectionIds` est normalisé par le client en `collection_ids` à la racine du
+payload. Conserver ce contrat si vous remplacez le client.
+
+### 3.3 Réutiliser les besoins partagés
+
+```js
+import {
+  loadSharedNeedsFromPod,
+  saveSharedNeedsToPod,
+  syncSharedNeedsToAlbert
+} from './services/needs'
+
+const { needs } = await loadSharedNeedsFromPod()
+const saved = await saveSharedNeedsToPod([
+  { id: 1, text: 'Comprendre les protocoles décentralisés', author: webId }
+])
+await syncSharedNeedsToAlbert(needs, saved.url, saved.markdown)
+```
+
+Règles à conserver :
+
+- un seul fichier `public/needs.md` ;
+- pas de JSON ;
+- les besoins personnels restent locaux ;
+- le même Markdown est indexé sous `shared-needs.md`.
+
+### 3.4 Réutiliser la découverte d’amis
+
+```js
+import { loadFriendDiscovery } from './services/friends'
+
+const {
+  friends,
+  needs,
+  resources,
+  ownSkills,
+  loadedAt
+} = await loadFriendDiscovery(webId)
+```
+
+La découverte lit uniquement `foaf:knows` et les ressources `public/` des amis.
+Ne pas ajouter de parcours global du Pod : ce serait une rupture de
+confidentialité et une source de requêtes CORS inutiles.
+
+### 3.5 Réutiliser l’inbox
+
+```js
+import { getInboxUrl, sendInboxMessage, listInboxMessages } from './services/inbox'
+
+await sendInboxMessage({
+  recipientWebId,
+  subject: 'À propos de votre ressource',
+  body: 'Bonjour…',
+  senderWebId: webId,
+  senderName: 'Alice',
+  resourceUrl: 'https://alice.example.com/public/note.md',
+  resourceTitle: 'Ma note'
+})
+
+const messages = await listInboxMessages()
+```
+
+Conserver le frontmatter Markdown et `threadId` / `inReplyTo` pour garder les
+fils de discussion.
+
+### 3.6 Réutiliser le suivi d’index
+
+```js
+import {
+  getPublicIndexStatus,
+  reindexPublicFolder,
+  hashContent
+} from './services/indexStatus'
+
+const status = await getPublicIndexStatus({ deepCheck: true })
+// status.files, status.orphans, status.counts
+
+const result = await reindexPublicFolder({
+  folderUrl: 'https://alice.example.com/public/projets/',
+  onProgress: ({ current, total }) => console.log(current, total)
+})
+```
+
+Le hash est stocké dans `localStorage` sous `solid-albert-index-hashes`. Si
+l’application hôte a son propre stockage, remplacer `loadIndexHashes()` et
+`saveIndexHashes()`.
+
+## 4. Points d’extension
+
+| Besoin | Où intervenir |
+|---|---|
+| Changer de fournisseur RAG | Remplacer `src/services/albert.js` et/ou `server/index.js` |
+| Ajouter une langue | Ajouter les clés dans `src/i18n/messages.js` et le charger dans `src/i18n/index.js` |
+| Changer de store | Réimplémenter les actions de `src/store/index.js` en Pinia ou équivalent |
+| Changer de modèle de documents | Adapter `buildDocumentMarkdown()` / `parseDocumentMarkdown()` et les tests |
+| Ajouter une source de découverte | Étendre `src/services/friends.js`, sans supprimer le mode `foaf:knows` |
+| Remplacer les toasts | Garder l’API `notify*` ou fournir un adaptateur du même nom |
+| Héberger le proxy ailleurs | Modifier `VITE_ALBERT_PROXY_URL` et `ALLOWED_ORIGINS` |
+
+## 5. Checklist avant réutilisation
+
+- [ ] Renommer l’application et la collection Albert par défaut.
+- [ ] Copier `.env.example` et vérifier qu’aucun secret n’est préfixé `VITE_`.
+- [ ] Déclarer les origines autorisées dans `ALLOWED_ORIGINS`.
+- [ ] Décider si les besoins sont partagés ou restent locaux.
+- [ ] Vérifier que `collection_ids` est à la racine des requêtes `/v1/search`.
+- [ ] Conserver `cache: 'no-store'` pour les listes Solid.
+- [ ] Conserver `credentials: 'omit'` pour les lectures publiques des amis.
+- [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
+      parseur compatible.
+- [ ] Adapter les sélecteurs de tests si l’UI change (`entry-row`, `entry-item`,
+      `file-row` notamment).
+- [ ] Relancer `npm run lint`, `npm test`, `npm run test:proxy` et `npm run build`.
+
+## 6. À ne pas faire
+
+- Ne pas exposer `ALBERT_API_KEY` au navigateur.
+- Ne pas utiliser de secret Solid préfixé `VITE_`.
+- Ne pas remplacer un filtre LLM vide (`[]`) par « tous les documents ».
+- Ne pas crawler tous les Pods pour découvrir des ressources.
+- Ne pas supprimer automatiquement les doublons détectés par l’analyse de
+  cohérence.
+- Ne pas perdre le `fileName` Albert lors d’un renommage : prévoir une
+  dépublication puis une réindexation explicite.
+
+## 7. Miniature de démarrage
+
+```bash
+# 1. Backend
+cp .env.example .env
+# renseigner ALBERT_API_KEY et ALLOWED_ORIGINS
+npm run dev:proxy
+
+# 2. Front
+npm run dev
+
+# 3. Sans Pod réel
+VITE_SOLID_MOCK=1 npm run dev
+```
+
+Le mode mock fournit un Pod factice (`alice.example.com`) et un ami
+(`bob.example.com`) avec des ressources publiques : idéal pour valider
+l’intégration avant de brancher un vrai WebID.

@@ -1,0 +1,251 @@
+# Architecture de Solid-Albert Bridge
+
+Ce document décrit l’architecture de l’application, les flux de données et les
+contrats à respecter. Pour intégrer tout ou partie du projet dans une autre
+application, voir le [guide de réutilisation](./REUSE.md).
+
+## 1. Vue d’ensemble
+
+L’application est une PWA Vue 3 qui combine deux systèmes :
+
+- **Solid** : identité (WebID), Pod personnel, profil RDF, inbox, partage WAC/ACP ;
+- **Albert** : collection privée, indexation de documents, recherche et génération RAG.
+
+```mermaid
+flowchart LR
+  UI[Vues et composants Vue] --> Store[Vuex]
+  UI --> Services[Services métier]
+  Store --> Services
+  Services --> Solid[Pod Solid / SDK Inrupt]
+  Services --> Proxy[Proxy Express /v1]
+  Proxy --> Albert[API Albert]
+```
+
+Principe fondamental : **la clé API Albert ne quitte jamais le serveur**. Le
+navigateur parle uniquement au proxy Express, qui injecte la clé et applique
+CORS, limitation de débit et en-têtes de sécurité.
+
+## 2. Couches et responsabilités
+
+| Couche | Emplacement | Rôle | Réutilisable ? |
+|---|---|---|---|
+| Présentation | `src/views/`, `src/components/`, `src/App.vue`, `src/router.js` | Écrans, formulaires, navigateur de Pod, chat, visualiseur, SPA et PWA | Partiellement : à remplacer selon l’UI cible |
+| État applicatif | `src/store/index.js` | Session, besoins, besoin actif, découverte, cache métier | Facilement remplaçable par Pinia ou un store hôte |
+| Services métier | `src/services/` | Solid, Albert, profil, amis, inbox, index, cohérence, recherche | Oui : c’est la couche la plus réutilisable |
+| Utilitaires | `src/utils/` | Markdown, sources du chat, langue, thème, erreurs, WebID | Oui, la plupart sont des fonctions pures |
+| Internationalisation | `src/i18n/` | Messages FR/EN, configuration `vue-i18n` | Oui, extensible |
+| Backend | `server/` | Proxy Albert sécurisé, re-ranking, filtre de pertinence | Oui, indépendant du front |
+| Tests | `src/**/*.spec.js`, `server/*.spec.js`, `e2e/` | Unitaires, intégration proxy, navigateur, live optionnel | Oui, à adapter |
+
+Les vues chargent les services directement ou passent par Vuex. Il n’y a pas
+d’accès direct à l’API Albert depuis le navigateur.
+
+## 3. Flux principaux
+
+### 3.1 Indexation et suivi de l’index
+
+1. `getPodRoot()` résout la racine du Pod connecté.
+2. `collectPublicFiles()` parcourt `public/` (profondeur 4, 300 fichiers max).
+3. `getIndexedDocuments()` liste les documents de la collection Albert.
+4. `computeIndexStatus()` compare chaque fichier :
+   - empreinte FNV-1a du contenu si un hash est connu (prioritaire) ;
+   - sinon date de modification Pod / date de création Albert ;
+   - la taille Albert n’est **pas** comparable à la taille du fichier Pod.
+5. `reindexPublicFile()` réécrit le contenu via `reindexDocument()` ; Albert
+   remplace l’ancienne version qui porte le même `fileName`.
+6. `reindexPublicFolder()` peut cibler tout `public/` ou un sous-dossier.
+7. Un hash est mémorisé localement après chaque réindexation, puis utilisé lors
+   de la prochaine vérification.
+
+Cas particulier : `public/needs.md` est indexé dans Albert sous le nom
+`shared-needs.md`. Le fichier Pod reste l’unique source de vérité.
+
+### 3.2 Chat RAG
+
+1. La vue `ChatView` collecte la question, les réglages et le besoin actif.
+2. `searchAlbert()` envoie `collection_ids` à la **racine** de la requête, avec
+   la méthode, la limite, les filtres et les options `rerank` / `llm_filter`.
+3. Le proxy :
+   - élargit les candidats (20–50) ;
+   - déduplique par document ;
+   - applique `openweight-rerank` ;
+   - applique le filtre de pertinence `openweight-small`.
+4. Le prompt impose un grounding strict : uniquement les sources fournies,
+   citations obligatoires, aucune connaissance externe, réponse dans la langue
+   de la question.
+5. `chatCompletion()` génère la réponse.
+6. `replaceDocumentReferences()` et `filterCitedSources()` nettoient la sortie
+   avant affichage ; les sources et liens cités ouvrent `DocumentViewer`.
+
+Détail important : les valeurs par défaut du proxy (`rerank`/`llm_filter`
+désactivés) sont volontairement différentes des valeurs par défaut de l’UI
+(activées). Un filtre LLM qui renvoie `[]` signifie « aucun résultat pertinent »,
+pas « utiliser tous les documents ».
+
+### 3.3 Découverte des amis
+
+1. Le profil de l’utilisateur connecté est lu pour obtenir `foaf:knows`.
+2. Pour chaque ami, `fetchWebIdProfile()` lit le nom, le stockage et les
+   compétences (`schema:skills` / `schema:knowsAbout`).
+3. `<pod-ami>/public/needs.md` est analysé.
+4. Le contenu de `<pod-ami>/public/` est parcouru récursivement
+   (profondeur 3, 100 ressources par ami).
+5. Les besoins et ressources sont normalisés, dédupliqués puis affichés.
+
+Il n’existe **pas d’annuaire global**. Les lectures publiques utilisent
+`credentials: 'omit'` pour éviter d’envoyer le token de l’utilisateur courant à
+un autre Pod et pour éviter les préflights CORS inutiles.
+
+### 3.4 Inbox et échanges
+
+- L’inbox est découverte via `solid:inbox`, puis `ldp:inbox`, dans le profil.
+- Les messages sont des fichiers Markdown avec frontmatter YAML :
+  `type`, `from`, `fromName`, `to`, `date`, `subject`, et optionnellement
+  `resource`, `resourceTitle`, `threadId`, `inReplyTo`.
+- Les fils de discussion reposent sur `threadId` et `inReplyTo`.
+- Le badge de non-lus est local (`localStorage`) : Solid ne fournit pas
+  d’accusé de lecture.
+- Le rafraîchissement utilise un polling de 30 secondes, pas du SSE.
+
+### 3.5 CRUD du profil WebID
+
+`profileEdit.js` modifie le `SolidDataset` du profil avec
+`saveSolidDatasetAt`, en conservant les autres triplets. Une nouvelle tentative
+est effectuée en cas de conflit ETag.
+
+Les compétences ajoutées suivent le format observé sur les profils Solid réels :
+
+```turtle
+<#skill-uuid> solid:publicId <skill:uuid> .
+<skill:uuid> schema:name "JavaScript" .
+```
+
+Les compétences lues acceptent aussi les littéraux directs, les nœuds nommés
+et les nœuds blank.
+
+## 4. Contrats de données
+
+### Document Markdown
+
+```markdown
+---
+'@context': https://www.w3.org/ns/activitystreams
+type: Document
+uri: https://pod.example/public/note.md
+name: Ma note
+author: https://alice.example.com/profile/card#me
+date: 2026-01-02T10:00:00.000Z
+parentUri: null
+forkUris: []
+---
+
+Corps du document.
+```
+
+Généré par `buildDocumentMarkdown()` et lu par `parseDocumentMarkdown()`.
+`buildDocumentMetadata()` prépare les métadonnées scalaires envoyées à Albert
+(valeurs limitées à 255 caractères).
+
+### Besoins partagés
+
+Un seul fichier `<pod>/public/needs.md`, de type `NeedCollection`, indexé dans
+Albert sous `shared-needs.md`. Les besoins personnels restent dans
+`localStorage` et ne sont jamais publiés.
+
+### Message d’inbox
+
+```markdown
+---
+type: Message
+from: https://alice.example.com/profile/card#me
+fromName: Alice
+to: https://bob.example.com/profile/card#me
+date: 2026-01-02T10:00:00.000Z
+subject: À propos de votre document
+resource: https://alice.example.com/public/note.md
+resourceTitle: Ma note
+threadId: thread-...
+---
+
+Bonjour...
+```
+
+### Recherche Albert
+
+```json
+{
+  "query": "Comment cuisiner les canelés ?",
+  "collection_ids": [347486],
+  "method": "hybrid",
+  "limit": 5,
+  "rerank": true,
+  "llm_filter": true
+}
+```
+
+`collection_ids` doit rester à la racine : c’est le contrat de l’API Albert.
+`src/services/albert.js` accepte aussi `collectionIds` côté client et le
+normalise avant l’envoi.
+
+## 5. Principes de conception
+
+- **Sécurité** : jamais de clé Albert ni de secret Solid préfixé `VITE_`.
+- **Pod d’abord** : le Pod est la source de vérité ; Albert est un index.
+- **Lecture fraîche** : les listes Solid utilisent `cache: 'no-store'`.
+- **Lectures publiques** : `credentials: 'omit'` vers les Pods des amis.
+- **RAG strict** : pas de connaissance externe, sources citées obligatoires.
+- **Découverte limitée** : uniquement `foaf:knows` et `public/`.
+- **Actions contrôlées** : la cohérence est en lecture seule ; les suppressions
+  et renommages récursifs sont explicites et avertissent en cas d’échec.
+- **Mode mock déterministe** : `VITE_SOLID_MOCK=1` permet de tester sans Pod ni
+  OIDC externe.
+
+## 6. Configuration
+
+La configuration complète est documentée dans `.env.example`.
+
+| Variable | Portée | Rôle |
+|---|---|---|
+| `ALBERT_API_KEY` | Serveur | Clé API, injectée uniquement par le proxy |
+| `ALBERT_API_URL` | Serveur | URL de base de l’API Albert |
+| `ALBERT_MODEL` | Serveur | Modèle de génération |
+| `ALBERT_RERANK_MODEL` | Serveur | Modèle de re-ranking |
+| `ALBERT_FILTER_MODEL` | Serveur | Modèle du filtre de pertinence |
+| `ALBERT_COLLECTION_NAME` | Serveur | Collection privée créée au premier usage |
+| `ALLOWED_ORIGINS` | Serveur | Origines CORS autorisées |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX` | Serveur | Limitation de débit |
+| `VITE_ALBERT_PROXY_URL` | Client | URL publique du proxy |
+| `VITE_ALBERT_COLLECTION_ID` | Client | Surcharge optionnelle de la collection |
+| `VITE_SOLID_WEB_ID` | Client | WebID utilisé pour la connexion |
+| `VITE_SOLID_MOCK` | Client | Active le Pod simulé |
+| `SOLID_RAG_TOKEN_IDENTIFIER`, `SOLID_RAG_TOKEN_SECRET` | Tests live | OAuth client_credentials, jamais exposés au front |
+
+## 7. Tests
+
+```bash
+npm run lint          # ESLint
+npm test              # Vitest (unitaires)
+npm run test:proxy    # Intégration du proxy Express
+npm run test:e2e      # Playwright, mode Solid mock
+npm run build         # Build production
+```
+
+Suites optionnelles avec services réels :
+
+```bash
+npm run test:live
+npm run test:live:solid
+npm run test:live:solid:write
+npm run test:e2e:live
+```
+
+Les tests live créent des collections temporaires et nettoient leurs écritures.
+
+## 8. Limites connues
+
+- Pas d’annuaire global de Pods ni de découverte hors `foaf:knows`.
+- Pas de temps réel garanti pour l’inbox : polling par défaut.
+- Pas d’accusé de lecture Solid ; le suivi des non-lus est local.
+- Pas d’action automatique sur les doublons détectés par la page Cohérence.
+- Multi-Pod, mode hors ligne avancé et historique des réindexations restent au
+  backlog (voir [`../BACKLOG.md`](../BACKLOG.md)).

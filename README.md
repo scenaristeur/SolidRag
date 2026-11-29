@@ -103,6 +103,14 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 
 ## Architecture
 
+Cette structure et ces services sont conçus pour être réutilisables dans
+d'autres applications :
+
+- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) : couches, flux de données,
+  contrats Markdown/RDF, configuration et limites ;
+- [`docs/REUSE.md`](./docs/REUSE.md) : briques extractibles, dépendances,
+  exemples d'import et checklist d'intégration.
+
 ### Technologies utilisées
 - **Vue 3** avec Composition API
 - **Vite** pour le build et le développement
@@ -122,25 +130,35 @@ src/
 │   ├── coherence.js     # Analyse de cohérence et suggestions de réorganisation
 │   ├── confirm.js       # Modale de confirmation globale
 │   ├── document.js      # Sérialisation Markdown + frontmatter YAML-LD
+│   ├── fork.js          # Création de forks et mise à jour des URI parent/descendants
 │   ├── friends.js       # Découverte des amis foaf:knows et de leurs ressources publiques
 │   ├── inbox.js         # Découverte d'inbox, envoi et lecture de messages
 │   ├── inboxState.js    # Badge et suivi des messages non lus
+│   ├── indexStatus.js   # État de l'index Albert, hash et réindexation ciblée
+│   ├── needs.js         # Besoins partagés (needs.md ↔ shared-needs.md)
 │   ├── notifications.js # File de notifications (toasts)
 │   ├── profile.js       # Lecture des profils WebID (nom, stockage, amis, compétences)
 │   ├── profileEdit.js   # CRUD des amis et compétences dans le profil WebID
 │   ├── profileMock.js   # Profil simulé pour le mode mock
-│   ├── sharing.js       # Partage ciblé WAC/ACP
-│   ├── suggestions.js   # Suggestions de contacts à partir des besoins
 │   ├── search.js        # Recherche globale (Pod + Albert)
-│   └── solid.js         # Accès au Pod Solid (session, conteneurs, CRUD)
+│   ├── sharing.js       # Partage ciblé WAC/ACP
+│   ├── solid.js         # Accès au Pod Solid (session, conteneurs, CRUD)
+│   └── suggestions.js   # Suggestions de contacts à partir des besoins
+├── utils/               # Fonctions pures (Markdown, sources, langue, thème, erreurs, WebID)
 ├── views/               # Vues de l'application
 ├── store/               # Gestion d'état Vuex
-├── router.js            # Configuration du routeur
+├── router.js            # Configuration du routeur (chargement paresseux des vues)
 └── main.js              # Point d'entrée (branchement router + store)
 
 server/
-└── index.js             # Proxy Express sécurisé vers l'API Albert
+├── index.js             # Proxy Express sécurisé vers l'API Albert
+└── rerank.js            # Déduplication, re-ranking et filtre de pertinence
 
+docs/
+├── ARCHITECTURE.md      # Couches, flux, contrats de données et configuration
+└── REUSE.md             # Guide pour réutiliser les modules dans d'autres applis
+
+e2e/                     # Tests Playwright (Pod, chat, besoins, inbox, index…)
 .env                     # Configuration locale (NE JAMAIS versionner)
 .env.example             # Modèle de configuration documenté
 ```

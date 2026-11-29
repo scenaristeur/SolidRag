@@ -93,6 +93,11 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] CI GitHub Actions.
 - [x] Découpage du bundle et chargement paresseux des vues.
 
+### Documentation
+- [x] README fonctionnel mis à jour (structure, services, tests, déploiement).
+- [x] Architecture détaillée dans `docs/ARCHITECTURE.md` (flux, contrats, configuration).
+- [x] Guide de réutilisation dans `docs/REUSE.md` (briques, exemples, checklist).
+
 ## Prochaines étapes — P1
 
 ### 1. Index Albert avancé
