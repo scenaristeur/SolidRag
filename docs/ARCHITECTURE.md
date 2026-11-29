@@ -33,7 +33,7 @@ CORS, limitation de débit et en-têtes de sécurité.
 | État applicatif | `src/store/index.js` | Session, besoins, besoin actif, découverte, cache métier | Facilement remplaçable par Pinia ou un store hôte |
 | Services métier | `src/services/` | Solid, Albert, profil, amis, inbox, signature, index, cohérence, recherche | Oui : c’est la couche la plus réutilisable |
 | Utilitaires | `src/utils/` | Markdown, sources du chat, langue, thème, erreurs, WebID | Oui, la plupart sont des fonctions pures |
-| Internationalisation | `src/i18n/` | Messages FR/EN/ES, configuration `vue-i18n` | Oui, extensible |
+| Internationalisation | `src/i18n/` | Messages FR/EN/ES/DE, configuration `vue-i18n` | Oui, extensible |
 | Backend | `server/` | Proxy Albert sécurisé, re-ranking, filtre de pertinence | Oui, indépendant du front |
 | Tests | `src/**/*.spec.js`, `server/*.spec.js`, `e2e/` | Unitaires, intégration proxy, navigateur, live optionnel | Oui, à adapter |
 
@@ -70,7 +70,7 @@ Cas particulier : `public/needs.md` est indexé dans Albert sous le nom
    - déduplique par document ;
    - applique `openweight-rerank` ;
    - applique le filtre de pertinence `openweight-small`.
-4. `utils/language.js` détecte la langue de la question (FR/EN/ES) et fournit
+4. `utils/language.js` détecte la langue de la question (FR/EN/ES/DE) et fournit
    les libellés fixes du chat (refus, titres de sources). Le prompt impose un
    grounding strict : uniquement les sources fournies, citations obligatoires,
    aucune connaissance externe, réponse dans la langue de la question.
@@ -248,16 +248,19 @@ et les nœuds blank.
 
 ### 3.11 Langues de l'interface
 
-1. `SUPPORTED_LOCALES` (`fr`, `en`, `es`) pilote le sélecteur de l'en-tête, la
-   détection du navigateur et la persistance (`solid-locale`).
-2. `messages.js` contient FR/EN ; `messages.es.js` contient ES avec exactement
-   les mêmes clés et paramètres. Les tests comparent les structures et les
-   paramètres `{name}`, `{count}`, etc. entre toutes les langues.
+1. `SUPPORTED_LOCALES` (`fr`, `en`, `es`, `de`) pilote le sélecteur de l'en-tête,
+   la détection du navigateur et la persistance (`solid-locale`).
+2. `messages.js` contient FR/EN ; `messages.es.js` contient ES et
+   `messages.de.js` contient DE, avec exactement les mêmes clés et paramètres.
+   Les tests comparent les structures et les paramètres `{name}`, `{count}`,
+   etc. entre toutes les langues.
 3. `applyDocumentMetadata()` met à jour `lang`, le titre, la description et le
-   lien vers `manifest.<locale>.webmanifest`.
+   lien vers `manifest.<locale>.webmanifest` (quatre manifests sont fournis).
 4. La détection du chat est indépendante de la langue de l'interface : elle
-   retourne `fr`, `en`, `es` ou `unknown` et retombe sur les libellés français
-   pour une langue non supportée.
+   retourne `fr`, `en`, `es`, `de` ou `unknown` et retombe sur les libellés
+   français pour une langue non supportée. Le prompt du chat restant rédigé en
+   français, `CHAT_STRINGS.de.languageName` vaut `allemand` tandis que les
+   libellés visibles sont en allemand.
 
 ## 4. Contrats de données
 

@@ -20,6 +20,13 @@ describe('detectLanguage', () => {
     expect(detectLanguage('Quiero crear una historia')).toBe('es')
   })
 
+  it('détecte l’allemand', () => {
+    expect(detectLanguage('Hallo, wie geht es dir?')).toBe('de')
+    expect(detectLanguage('Ich möchte einen Film über dezentrale Protokolle drehen')).toBe('de')
+    expect(detectLanguage('Was für Geschichten magst du?')).toBe('de')
+    expect(detectLanguage('Brauche Informationen zu meinen Dokumenten')).toBe('de')
+  })
+
   it('retourne unknown pour un texte sans indice', () => {
     expect(detectLanguage('')).toBe('unknown')
     expect(detectLanguage('python')).toBe('unknown')
@@ -43,8 +50,16 @@ describe('getChatStrings', () => {
     expect(getChatStrings('es').refusal).toContain('No encuentro')
   })
 
+  it('fournit les libellés allemands', () => {
+    expect(getChatStrings('de')).toMatchObject({
+      languageName: 'allemand',
+      documentsFound: 'Gefundene Dokumente'
+    })
+    expect(getChatStrings('de').refusal).toContain('Ich finde')
+  })
+
   it('retombe sur le français pour une langue inconnue', () => {
     expect(getChatStrings('unknown').languageName).toBe('français')
-    expect(getChatStrings('de').refusal).toContain('Je ne trouve pas')
+    expect(getChatStrings('it').refusal).toContain('Je ne trouve pas')
   })
 })

@@ -6,13 +6,13 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 
 ## Terminé récemment
 
-### Internationalisation FR/EN/ES
+### Internationalisation FR/EN/ES/DE
 - [x] `vue-i18n`, messages centralisés, sélecteur de langue persistant.
 - [x] Détection de la langue du navigateur.
 - [x] Dates et nombres localisés avec `Intl`.
 - [x] Métadonnées, manifest PWA et messages d'erreur localisés.
 - [x] Réponse du chat dans la langue de la question.
-- [x] Tests E2E des vues principales en anglais.
+- [x] Tests E2E des vues principales en anglais, espagnol et allemand.
 
 ### Signature LD des messages
 - [x] Service réutilisable `src/services/messageSignature.js` (ECDSA P-256 /
@@ -22,7 +22,7 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 - [x] Signature automatique à l'envoi avec `senderWebId` ; échec explicite
       plutôt qu'un envoi silencieusement non signé.
 - [x] Badge d'authenticité dans l'inbox : `verified`, `unsigned`, `invalid`,
-      `unknownKey`, `unavailable` (FR/EN/ES).
+      `unknownKey`, `unavailable` (FR/EN/ES/DE).
 - [x] Tests unitaires de la preuve, des rotations et des statuts, et tests E2E
       du badge vérifié, non signé, à clé absente et à clé remplacée.
 
@@ -185,12 +185,13 @@ dossiers publics.
 
 ### Quick wins
 
-#### 6. Nouvelles langues — espagnol terminé
+#### 6. Nouvelles langues — espagnol et allemand terminés
 - [x] Ajout de l'espagnol dans `src/i18n/messages.es.js`, branché dans `messages.js`.
-- [x] Sélecteur de langue généré depuis `SUPPORTED_LOCALES` (FR, EN, ES).
-- [x] Détection `es` depuis le navigateur et dans les questions du chat.
-- [x] Libellés du chat, manifest PWA et tests unitaires/E2E en espagnol.
-- [ ] Ajouter d'autres langues (allemand, etc.) avec la même structure.
+- [x] Ajout de l'allemand dans `src/i18n/messages.de.js`, branché dans `messages.js`.
+- [x] Sélecteur de langue généré depuis `SUPPORTED_LOCALES` (FR, EN, ES, DE).
+- [x] Détection `es` et `de` depuis le navigateur et dans les questions du chat.
+- [x] Libellés du chat, manifest PWA et tests unitaires/E2E en espagnol et en allemand.
+- [ ] Ajouter d'autres langues (italien, etc.) avec la même structure.
 **Faisabilité : élevée. Complexité : faible.** Peu de valeur stratégique mais
 très faible risque : il suffit de copier la structure des clés FR et de
 fournir un manifest localisé.
@@ -203,7 +204,7 @@ fournir un manifest localisé.
 - [x] File d'attente des écritures Solid et rejeu manuel, avec conflits
       détectés par empreinte et arbitrage explicite (forcer ou conserver la
       version distante).
-- [x] Contrôle opt-in dans la page **Pod**, état affiché en FR/EN/ES.
+- [x] Contrôle opt-in dans la page **Pod**, état affiché en FR/EN/ES/DE.
 - [x] Cache et file séparés par WebID, vidés lors d'un changement de compte.
 - [x] Tests unitaires du cache/rejeu et tests E2E de lecture, rejeu et conflit.
 **Faisabilité : moyenne. Complexité : élevée.** Le mode reste désactivé par

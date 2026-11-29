@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 
 /**
- * Vérifie que les vues principales sont réellement utilisables en anglais et
- * en espagnol. Le choix de langue est mémorisé dans localStorage : on le pose
- * une fois depuis l'accueil, puis on navigue normalement.
+ * Vérifie que les vues principales sont réellement utilisables en anglais,
+ * en espagnol et en allemand. Le choix de langue est mémorisé dans
+ * localStorage : on le pose une fois depuis l'accueil, puis on navigue
+ * normalement.
  */
 const MOCK_WEB_ID = 'https://alice.example.com/profile/card#me'
 
@@ -19,6 +20,10 @@ async function switchToEnglish (page) {
 
 async function switchToSpanish (page) {
   await switchToLocale(page, 'es')
+}
+
+async function switchToGerman (page) {
+  await switchToLocale(page, 'de')
 }
 
 async function signIn (page) {
@@ -191,6 +196,58 @@ test.describe('Interface espagnole', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Coherencia del Pod' })).toBeVisible()
     await page.getByLabel('Comparar varios Pods').check()
     await expect(page.getByRole('button', { name: 'Analizar los Pods' })).toBeVisible()
+    await expect(page.locator('.account-option')).toHaveCount(2)
+  })
+})
+
+test.describe('Interface allemande', () => {
+  test('affiche la page d’accueil en allemand', async ({ page }) => {
+    await switchToGerman(page)
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Willkommen bei Solid-Albert Bridge' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '✨ In Solid veröffentlichen' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '🔍 Semantische Suche' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '🗣️ Ihre Bedürfnisse' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Meinen Pod öffnen' })).toBeVisible()
+    await expect(page.getByLabel('Sprache')).toHaveValue('de')
+    await expect(page.locator('link[rel="manifest"]'))
+      .toHaveAttribute('href', '/manifest.de.webmanifest')
+  })
+
+  test('affiche le Pod et le chat en allemand', async ({ page }) => {
+    await switchToGerman(page)
+    await page.goto('/pod')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Verwaltung meines Solid-Pods' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: 'Melden Sie sich bei Ihrem Pod an' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Mit Solid anmelden' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Mit Solid anmelden' }).click()
+    await expect(page.getByText(`Angemeldet als: ${MOCK_WEB_ID}`)).toBeVisible({ timeout: 5000 })
+    await expect(page.getByLabel('Solid-Konto')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Konto wechseln' })).toBeVisible()
+
+    await page.goto('/chat')
+    await expect(page.getByRole('heading', { level: 2, name: 'RAG-Chat mit Albert' })).toBeVisible()
+    await expect(page.getByPlaceholder('Schreiben Sie Ihre Frage...')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Senden' })).toBeDisabled()
+  })
+
+  test('affiche les besoins et la comparaison multi-Pod en allemand', async ({ page }) => {
+    await switchToGerman(page)
+    await page.goto('/pod')
+    await page.getByRole('button', { name: 'Mit Solid anmelden' }).click()
+    await expect(page.getByText(`Angemeldet als: ${MOCK_WEB_ID}`)).toBeVisible({ timeout: 5000 })
+
+    await page.goto('/needs')
+    await expect(page.getByRole('heading', { level: 2, name: 'Meine Bedürfnisse' })).toBeVisible()
+    await expect(page.getByLabel('Beschreiben Sie Ihr Bedürfnis:')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Bedürfnis hinzufügen' })).toBeVisible()
+
+    await page.goto('/coherence')
+    await expect(page.getByRole('heading', { level: 2, name: 'Pod-Kohärenz' })).toBeVisible()
+    await page.getByLabel('Mehrere Pods vergleichen').check()
+    await expect(page.getByRole('button', { name: 'Pods analysieren' })).toBeVisible()
     await expect(page.locator('.account-option')).toHaveCount(2)
   })
 })

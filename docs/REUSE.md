@@ -416,7 +416,7 @@ Règles à conserver :
 | Besoin | Où intervenir |
 |---|---|
 | Changer de fournisseur RAG | Remplacer `src/services/albert.js` et/ou `server/index.js` |
-| Ajouter une langue | Copier la structure de `messages.fr` dans un fichier `messages.<locale>.js`, l'importer dans `messages.js`, ajouter le code à `SUPPORTED_LOCALES`, `LOCALE_LABELS`, la détection et un manifest PWA |
+| Ajouter une langue | Copier la structure de `messages.fr` dans `messages.<locale>.js` (voir `messages.de.js`), l'importer dans `messages.js`, ajouter le code à `SUPPORTED_LOCALES`, `LOCALE_LABELS`, à la détection du navigateur et du chat (`utils/language.js`), puis fournir un manifest PWA et des tests |
 | Changer de store | Réimplémenter les actions de `src/store/index.js` en Pinia ou équivalent |
 | Changer de modèle de documents | Adapter `buildDocumentMarkdown()` / `parseDocumentMarkdown()` et les tests |
 | Ajouter une source de découverte | Étendre `src/services/friends.js`, sans supprimer le mode `foaf:knows` |
@@ -429,6 +429,9 @@ Règles à conserver :
 - [ ] Renommer l’application et la collection Albert par défaut.
 - [ ] Vérifier que chaque langue de `SUPPORTED_LOCALES` a un manifest PWA et
       des clés de messages identiques (les tests le contrôlent).
+- [ ] Si vous ajoutez une langue, mettre à jour les indices de détection et
+      `CHAT_STRINGS` dans `utils/language.js`, ainsi que les tests unitaires
+      et E2E de l'interface.
 - [ ] Copier `.env.example` et vérifier qu’aucun secret n’est préfixé `VITE_`.
 - [ ] Déclarer les origines autorisées dans `ALLOWED_ORIGINS`.
 - [ ] Décider si les besoins sont partagés ou restent locaux.
