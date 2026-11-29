@@ -104,10 +104,13 @@
       :open="viewer.open"
       :title="viewer.title"
       :url="viewer.url"
+      :author="viewer.author"
       :content="viewer.content"
       :loading="viewer.loading"
       :error="viewer.error"
+      show-actions
       @close="closeViewer"
+      @action="handleViewerAction"
     />
 
     <ContactDialog
@@ -153,6 +156,7 @@ export default {
         open: false,
         title: '',
         url: '',
+        author: '',
         content: '',
         loading: false,
         error: ''
@@ -248,6 +252,7 @@ export default {
         open: true,
         title: file.name,
         url: file.url,
+        author: '',
         content: '',
         loading: text,
         error: ''
@@ -262,6 +267,7 @@ export default {
           open: true,
           title: frontmatter.name || file.name,
           url: file.url,
+          author: frontmatter.author || frontmatter.from || '',
           content: body.trim(),
           loading: false,
           error: ''
@@ -281,6 +287,7 @@ export default {
         open: true,
         title: document.title,
         url: document.uri,
+        author: document.author || '',
         content: document.body,
         loading: false,
         error: ''
@@ -291,9 +298,26 @@ export default {
         open: false,
         title: '',
         url: '',
+        author: '',
         content: '',
         loading: false,
         error: ''
+      }
+    },
+    handleViewerAction ({ id, context }) {
+      const author = context.resource?.author || ''
+      if (id === 'discuss' && author) {
+        this.contactDocument({
+          author,
+          uri: this.viewer.url,
+          title: this.viewer.title
+        })
+        return
+      }
+      if (id === 'exploreTopic' || id === 'brainstorm') {
+        this.query = this.viewer.title || this.viewer.url
+        this.closeViewer()
+        this.runSearch()
       }
     },
     contactDocument (document) {

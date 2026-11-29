@@ -25,6 +25,7 @@ const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
  * @param {string} [params.date] Date ISO 8601 (par défaut : maintenant).
  * @param {string|null} [params.parentUri] URI du document parent (fork).
  * @param {string[]} [params.forkUris] URI des forks descendants.
+ * @param {object|null} [params.proof] Preuve ES256 du document.
  * @returns {object}
  */
 export function buildDocumentFrontmatter ({
@@ -33,9 +34,10 @@ export function buildDocumentFrontmatter ({
   author,
   date = new Date().toISOString(),
   parentUri = null,
-  forkUris = []
+  forkUris = [],
+  proof = null
 }) {
-  return {
+  const frontmatter = {
     '@context': DOCUMENT_CONTEXT,
     type: 'Document',
     uri,
@@ -45,6 +47,8 @@ export function buildDocumentFrontmatter ({
     parentUri,
     forkUris
   }
+  if (proof) frontmatter.proof = proof
+  return frontmatter
 }
 
 /**
@@ -57,6 +61,7 @@ export function buildDocumentFrontmatter ({
  * @param {string} [params.date] Date ISO 8601.
  * @param {string|null} [params.parentUri] URI du parent.
  * @param {string[]} [params.forkUris] URI des forks.
+ * @param {object|null} [params.proof] Preuve ES256 du document.
  * @returns {string} Document Markdown complet.
  */
 export function buildDocumentMarkdown ({
@@ -66,7 +71,8 @@ export function buildDocumentMarkdown ({
   author,
   date = new Date().toISOString(),
   parentUri = null,
-  forkUris = []
+  forkUris = [],
+  proof = null
 }) {
   const frontmatter = buildDocumentFrontmatter({
     uri,
@@ -74,7 +80,8 @@ export function buildDocumentMarkdown ({
     author,
     date,
     parentUri,
-    forkUris
+    forkUris,
+    proof
   })
   const yamlText = yaml.dump(frontmatter, {
     lineWidth: -1,

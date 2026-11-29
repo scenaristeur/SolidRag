@@ -739,6 +739,37 @@ export const de = {
   toasts: {
     close: 'Benachrichtigung schließen: {message}'
   },
+  actions: {
+    title: 'Was möchten Sie tun?',
+    labels: {
+      publish: 'Veröffentlichen',
+      reflect: 'Nachdenken',
+      discuss: 'Diskutieren',
+      findPerson: 'Person finden',
+      learnFrom: 'Von {name} lernen',
+      learnFromGeneric: 'Von jemandem lernen',
+      exploreTopic: 'Thema erkunden',
+      brainstorm: 'Ideen entwickeln'
+    },
+    descriptions: {
+      publish: 'Eine Ressource in Ihrem Pod veröffentlichen und in Albert indexieren.',
+      reflect: 'Über eine Ressource oder ein Thema nachdenken.',
+      discuss: 'Diese Ressource mit ihrer Autorin oder ihrem Autor diskutieren.',
+      findPerson: 'Anhand eines Themas oder von Kompetenzen eine Person finden.',
+      learnFrom: 'Von jemandem lernen, der Informationen dazu geteilt hat.',
+      exploreTopic: 'Ein Thema in Ihren Dokumenten und denen Ihrer Freunde erkunden.',
+      brainstorm: 'Mit interessierten Personen Ideen entwickeln.'
+    },
+    context: {
+      resource: 'Ressource',
+      person: 'Person',
+      topic: 'Thema'
+    },
+    errors: {
+      missingSender: 'Sie müssen angemeldet sein, um eine signierte Nachricht zu senden.',
+      noResults: 'Keine Ressourcen zu diesem Thema gefunden.'
+    }
+  },
   confirm: {
     title: 'Bestätigung',
     confirm: 'Bestätigen',

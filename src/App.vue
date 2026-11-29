@@ -42,6 +42,17 @@
 
         <button
           type="button"
+          class="action-launcher"
+          data-testid="command-palette-open"
+          :aria-label="$t('actions.title')"
+          :title="$t('actions.title')"
+          @click="paletteOpen = true"
+        >
+          <span aria-hidden="true">✨</span>
+        </button>
+
+        <button
+          type="button"
           class="theme-toggle"
           :aria-label="$t('app.themeToggle')"
           :title="$t('app.themeToggle')"
@@ -62,12 +73,19 @@
 
     <AppToasts />
     <ConfirmDialog />
+    <CommandPalette
+      :open="paletteOpen"
+      @close="paletteOpen = false"
+      @select="runVerb"
+    />
   </div>
 </template>
 
 <script>
 import AppToasts from './components/AppToasts.vue'
+import CommandPalette from './components/CommandPalette.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import { actionRoute } from './actions'
 import {
   applyDocumentMetadata,
   LOCALE_LABELS,
@@ -83,6 +101,7 @@ export default {
   name: 'App',
   components: {
     AppToasts,
+    CommandPalette,
     ConfirmDialog
   },
   data () {
@@ -92,6 +111,7 @@ export default {
         label: LOCALE_LABELS[value]
       })),
       theme: resolveInitialTheme(),
+      paletteOpen: false,
       inboxTimer: null,
       inboxInitialized: false
     }
@@ -136,6 +156,10 @@ export default {
     toggleTheme () {
       this.theme = this.theme === 'dark' ? 'light' : 'dark'
       applyTheme(this.theme)
+    },
+    runVerb (id) {
+      this.paletteOpen = false
+      this.$router.push(actionRoute(id))
     }
   }
 }
@@ -243,6 +267,22 @@ export default {
   font-weight: bold;
   line-height: 1;
   vertical-align: middle;
+}
+
+.action-launcher {
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.12);
+  color: white;
+  border-radius: 4px;
+  padding: 0.3rem 0.45rem;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.action-launcher:hover,
+.action-launcher:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .theme-toggle {

@@ -4,6 +4,40 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 **P3** = conditionnel. La faisabilité est indiquée pour un déploiement Solid réel
 (hors mock).
 
+## Orientation roadmap — actions sur le Pod
+
+Voir [`ROADMAP.md`](./ROADMAP.md) pour la vision complète. Les nouvelles
+orientations sont des **verbes** appliqués aux mêmes données du Pod, pas des
+applications séparées.
+
+### Phase 1 — Socle et premiers verbes
+- [x] Cadrer la vision dans `ROADMAP.md` et ce backlog.
+- [x] Créer `src/actions/` avec un registre et des dépendances injectées.
+- [x] Ajouter le namespace i18n `actions` en FR/EN/ES/DE.
+- [x] Implémenter `publish` (écriture Pod + indexation Albert optionnelle).
+- [x] Implémenter `discuss` (message inbox lié à la ressource, signé).
+- [x] Implémenter `exploreTopic` (agrégation Pod/amis/Albert et actions suggérées).
+- [x] Tests unitaires des trois verbes et du registre.
+
+### Phase 2 — Composition
+- [x] Implémenter `findPerson` (profils, compétences, ressources partagées).
+- [x] Implémenter `learnFrom` par composition de `findPerson`, `exploreTopic` et `discuss`.
+- [x] Tests unitaires de la composition.
+
+### Phase 3 — Temps réel
+- [x] Service `src/services/solidNotifications.js` : découverte `describedby`, abonnement, normalisation ActivityStreams.
+- [x] Relecture de la ressource avec `cache: 'no-store'` et vérification de signature à chaque notification.
+- [x] Polling en repli quand le serveur n’expose pas de canal.
+- [x] Verbe `brainstorm` et tests associés.
+
+### Phase 4 — Interfaces
+- [x] Barre d’actions contextuelle sur les ressources (visualiseur du recherche).
+- [x] Palette de commandes « Que veux-tu faire ? » avec filtrage et navigation par verbe.
+- [x] Tests E2E des parcours par verbe.
+
+### Phase 5 — Conditionnel
+- [ ] Réévaluer une séparation physique seulement si un besoin concret apparaît.
+
 ## Terminé récemment
 
 ### Internationalisation FR/EN/ES/DE
@@ -246,8 +280,16 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
+1. **Cartes personne/sujet** — étendre la barre contextuelle au-delà des
+   ressources et brancher les verbes directement dans ces vues.
+2. **Canaux Solid Notifications** — ajouter des implémentations de canaux
+   (WebSocket/SSE) au-delà de la découverte, de l’abonnement et du polling.
+3. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
+4. **Séparation physique** — uniquement si un besoin concret apparaît (voir
+   phase 5 de la roadmap).
 
 Le P1 (matching, historique et réindexation planifiée), la modération légère,
-le multi-Pod du P2, l'ajout de l'espagnol, le mode hors ligne opt-in et la
-signature LD sont terminés et couverts par des tests unitaires et E2E.
+le multi-Pod du P2, l'espagnol, l'allemand, le mode hors ligne opt-in et la
+signature LD sont terminés et couverts par des tests unitaires et E2E. La
+nouvelle orientation n’est pas une séparation en applis, mais une couche
+d’actions composables au-dessus des mêmes données du Pod.

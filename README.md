@@ -738,6 +738,7 @@ localisé.
 ## Développement Agile
 
 Le projet suit une approche Agile avec :
+- **Roadmap** : voir [`ROADMAP.md`](./ROADMAP.md) (interface orientée actions sur le Pod)
 - **Backlog de développement** : voir [`BACKLOG.md`](./BACKLOG.md)
 - **Sprints** : Développement par itérations
 - **Tests automatisés** : Validation continue

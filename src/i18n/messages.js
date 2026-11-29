@@ -744,6 +744,37 @@ export const messages = {
     toasts: {
       close: 'Fermer la notification : {message}'
     },
+    actions: {
+      title: 'Que veux-tu faire ?',
+      labels: {
+        publish: 'Publier',
+        reflect: 'Réfléchir',
+        discuss: 'Discuter',
+        findPerson: 'Trouver une personne',
+        learnFrom: 'Apprendre auprès de {name}',
+        learnFromGeneric: 'Apprendre auprès de quelqu’un',
+        exploreTopic: 'Explorer le sujet',
+        brainstorm: 'Brainstormer'
+      },
+      descriptions: {
+        publish: 'Publier une ressource sur votre Pod et l’indexer dans Albert.',
+        reflect: 'Réfléchir à partir d’une ressource ou d’un sujet.',
+        discuss: 'Discuter avec l’auteur de cette ressource.',
+        findPerson: 'Trouver une personne à partir d’un sujet ou de compétences.',
+        learnFrom: 'Apprendre auprès de quelqu’un qui a partagé une information.',
+        exploreTopic: 'Explorer un sujet dans vos documents et ceux de vos amis.',
+        brainstorm: 'Brainstormer avec les personnes intéressées par le sujet.'
+      },
+      context: {
+        resource: 'Ressource',
+        person: 'Personne',
+        topic: 'Sujet'
+      },
+      errors: {
+        missingSender: 'Vous devez être connecté pour envoyer un message signé.',
+        noResults: 'Aucune ressource trouvée pour ce sujet.'
+      }
+    },
     confirm: {
       title: 'Confirmation',
       confirm: 'Confirmer',
@@ -1484,6 +1515,37 @@ export const messages = {
     },
     toasts: {
       close: 'Close notification: {message}'
+    },
+    actions: {
+      title: 'What do you want to do?',
+      labels: {
+        publish: 'Publish',
+        reflect: 'Reflect',
+        discuss: 'Discuss',
+        findPerson: 'Find someone',
+        learnFrom: 'Learn from {name}',
+        learnFromGeneric: 'Learn from someone',
+        exploreTopic: 'Explore the topic',
+        brainstorm: 'Brainstorm'
+      },
+      descriptions: {
+        publish: 'Publish a resource on your Pod and index it in Albert.',
+        reflect: 'Reflect from a resource or a topic.',
+        discuss: 'Discuss this resource with its author.',
+        findPerson: 'Find someone from a topic or skills.',
+        learnFrom: 'Learn from someone who shared information about it.',
+        exploreTopic: 'Explore a topic in your documents and your friends’ documents.',
+        brainstorm: 'Brainstorm with people interested in the topic.'
+      },
+      context: {
+        resource: 'Resource',
+        person: 'Person',
+        topic: 'Topic'
+      },
+      errors: {
+        missingSender: 'You must be signed in to send a signed message.',
+        noResults: 'No resource found for this topic.'
+      }
     },
     confirm: {
       title: 'Confirmation',

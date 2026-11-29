@@ -88,6 +88,13 @@
               {{ $t('viewer.close') }}
             </button>
           </footer>
+
+          <div v-if="showActions && isText" class="viewer-actions">
+            <ActionBar
+              :context="actionContext"
+              @select="(id) => $emit('action', { id, context: actionContext })"
+            />
+          </div>
         </section>
       </div>
     </Transition>
@@ -96,20 +103,25 @@
 
 <script>
 import { renderMarkdown } from '../utils/markdown'
+import { parseDocumentMarkdown } from '../services/document'
 import { readFileBlobInPod } from '../services/solid'
+import ActionBar from './ActionBar.vue'
 
 export default {
   name: 'DocumentViewer',
+  components: { ActionBar },
   props: {
     open: { type: Boolean, default: false },
     title: { type: String, default: '' },
     url: { type: String, default: '' },
+    author: { type: String, default: '' },
     content: { type: String, default: '' },
     loading: { type: Boolean, default: false },
     error: { type: String, default: '' },
-    publicResource: { type: Boolean, default: false }
+    publicResource: { type: Boolean, default: false },
+    showActions: { type: Boolean, default: false }
   },
-  emits: ['close'],
+  emits: ['close', 'action'],
   data () {
     return {
       blobUrl: '',
@@ -131,6 +143,26 @@ export default {
     },
     isText () {
       return this.previewType === 'text'
+    },
+    actionContext () {
+      const resource = {
+        uri: this.url,
+        title: this.title,
+        author: this.author
+      }
+      try {
+        const { frontmatter } = parseDocumentMarkdown(this.content)
+        const parsedAuthor = frontmatter.author || frontmatter.from || ''
+        if (parsedAuthor) resource.author = parsedAuthor
+        if (frontmatter.name) resource.title = frontmatter.name
+      } catch {
+        // Un frontmatter invalide ne doit pas empêcher la lecture du document.
+      }
+      return {
+        type: 'resource',
+        resource,
+        resources: [resource]
+      }
     }
   },
   watch: {
@@ -320,6 +352,11 @@ export default {
   padding: 0.9rem 1.5rem;
   border-top: 1px solid #e0e0e0;
   flex-wrap: wrap;
+}
+
+.viewer-actions {
+  padding: 0 1.5rem 1rem;
+  border-top: 1px solid #eef2ff;
 }
 
 .btn {

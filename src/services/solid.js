@@ -882,7 +882,7 @@ export async function writeBlobAtUrl (fileUrl, blob, contentType = 'application/
 /**
  * Lit le contenu texte d'un fichier du Pod.
  * @param {string} fileUrl - URL du fichier.
- * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
+ * @param {boolean} usePublic - Lecture publique sans authentification.
  * @returns {Promise<string>} contenu texte.
  */
 async function networkReadFileInPod (fileUrl, usePublic) {
@@ -903,11 +903,20 @@ async function networkReadFileInPod (fileUrl, usePublic) {
   return await file.text()
 }
 
-export async function readFileInPod (fileUrl, { public: usePublic = false } = {}) {
+/**
+ * Lit le contenu texte d'un fichier du Pod.
+ * @param {string} fileUrl - URL du fichier.
+ * @param {object} [options]
+ * @param {boolean} [options.public] Lecture publique, sans session ni cache hors ligne.
+ * @param {boolean} [options.fresh] Force le réseau avec `cache: 'no-store'`,
+ *   sans passer par le cache hors ligne (utile après une notification).
+ * @returns {Promise<string>} contenu texte.
+ */
+export async function readFileInPod (fileUrl, { public: usePublic = false, fresh = false } = {}) {
   const webId = currentWebId()
-  const offlineRead = isOfflineEnabled() && Boolean(webId) && !usePublic
+  const offlineRead = !fresh && isOfflineEnabled() && Boolean(webId) && !usePublic
 
-  if (shouldReadFromCache(webId, usePublic)) {
+  if (!fresh && shouldReadFromCache(webId, usePublic)) {
     return cachedOrThrow(getCachedText(webId, fileUrl)?.content ?? null)
   }
 

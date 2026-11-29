@@ -739,6 +739,37 @@ export const es = {
   toasts: {
     close: 'Cerrar la notificación: {message}'
   },
+  actions: {
+    title: '¿Qué quieres hacer?',
+    labels: {
+      publish: 'Publicar',
+      reflect: 'Reflexionar',
+      discuss: 'Discutir',
+      findPerson: 'Encontrar a alguien',
+      learnFrom: 'Aprender de {name}',
+      learnFromGeneric: 'Aprender de alguien',
+      exploreTopic: 'Explorar el tema',
+      brainstorm: 'Hacer una lluvia de ideas'
+    },
+    descriptions: {
+      publish: 'Publicar un recurso en tu Pod e indexarlo en Albert.',
+      reflect: 'Reflexionar a partir de un recurso o de un tema.',
+      discuss: 'Discutir este recurso con su autor.',
+      findPerson: 'Encontrar a alguien a partir de un tema o de competencias.',
+      learnFrom: 'Aprender de alguien que compartió información sobre el tema.',
+      exploreTopic: 'Explorar un tema en tus documentos y en los de tus amigos.',
+      brainstorm: 'Hacer una lluvia de ideas con las personas interesadas.'
+    },
+    context: {
+      resource: 'Recurso',
+      person: 'Persona',
+      topic: 'Tema'
+    },
+    errors: {
+      missingSender: 'Debes iniciar sesión para enviar un mensaje firmado.',
+      noResults: 'No se encontraron recursos para este tema.'
+    }
+  },
   confirm: {
     title: 'Confirmación',
     confirm: 'Confirmar',
