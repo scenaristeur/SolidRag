@@ -33,7 +33,7 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 
 ### 2. Recherche Sémantique (RAG)
 - Interface de chat avec Albert RAG
-- Interface bilingue FR/EN avec sélecteur de langue persistant
+- Interface trilingue FR/EN/ES avec sélecteur de langue persistant
 - Recherche sémantique/hybride/lexicale dans les documents publiés
 - Élargissement des candidats (20–50), déduplication par document puis re-ranking Albert (`openweight-rerank`)
 - Réglage « Reclasser les résultats » activé par défaut
@@ -90,7 +90,7 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Progression de la réindexation et résumé des succès / échecs
 
 ### 6. Personnalisation
-- Interface bilingue FR/EN avec sélecteur de langue persistant
+- Interface trilingue FR/EN/ES avec sélecteur de langue persistant
 - Mode clair / sombre avec préférence système et mémorisation
 - Sélecteur de compte Solid pour changer de Pod sans effacer les besoins personnels
 - Comptes connus mémorisés localement ; changement de WebID avec nouvelle authentification OIDC si nécessaire
@@ -136,7 +136,7 @@ d'autres applications :
 src/
 ├── assets/              # Ressources statiques (CSS…)
 ├── components/          # Composants réutilisables (toasts, dialogues, visualiseur…)
-├── i18n/                # Messages FR/EN et configuration vue-i18n
+├── i18n/                # Messages FR/EN/ES et configuration vue-i18n
 ├── services/
 │   ├── accounts.js      # Comptes Solid enregistrés et compte actif (localStorage)
 │   ├── albert.js        # Client du proxy Albert (recherche, chat, indexation)
@@ -441,7 +441,7 @@ Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
 multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
 des amis `foaf:knows`, le matching compétences ↔ besoins, la modération de
 l'inbox, l'historique et la réindexation planifiée de l'index, le changement
-de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN) et le chat RAG.
+de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN/ES) et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)
@@ -643,22 +643,26 @@ Le build de production copie ces ressources dans `dist/` et génère
 
 ## Internationalisation
 
-L'interface est disponible en **français** et en **anglais** :
+L'interface est disponible en **français**, en **anglais** et en **espagnol** :
 
-- messages centralisés dans `src/i18n/messages.js` ;
-- configuration `vue-i18n` dans `src/i18n/index.js` ;
-- sélecteur de langue dans l'en-tête ;
+- messages FR/EN centralisés dans `src/i18n/messages.js`, espagnol dans
+  `src/i18n/messages.es.js` (mêmes clés et mêmes paramètres, vérifiés par les
+  tests) ;
+- configuration `vue-i18n` dans `src/i18n/index.js` (`SUPPORTED_LOCALES`) ;
+- sélecteur de langue dans l'en-tête, généré depuis les langues supportées ;
 - choix mémorisé dans `localStorage` (`solid-locale`) ;
-- détection de la langue du navigateur au premier chargement (anglais si la
-  langue commence par `en`, français sinon) ;
+- détection de la langue du navigateur au premier chargement (préfixe `fr`,
+  `en` ou `es`, sinon français) ;
 - dates et heures formatées avec `Intl` dans la langue active ;
 - attribut `lang` du document mis à jour automatiquement ;
 - description, titre et manifest PWA localisés (`manifest.fr.webmanifest`,
-  `manifest.en.webmanifest`) ;
+  `manifest.en.webmanifest`, `manifest.es.webmanifest`) ;
 - messages d'erreur des services et du proxy localisés (`Accept-Language`).
 
-Le chat possède en plus sa propre détection de langue : il répond dans la
-langue de la question, indépendamment de la langue de l'interface.
+Le chat possède en plus sa propre détection de langue (FR/EN/ES) : il répond
+dans la langue de la question, indépendamment de la langue de l'interface.
+Pour ajouter une langue, copier la structure des clés FR et fournir un manifest
+PWA localisé.
 
 ## Développement Agile
 

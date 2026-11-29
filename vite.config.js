@@ -14,7 +14,8 @@ export default defineConfig({
         'icon.svg',
         'pwa-maskable-512x512.png',
         'manifest.fr.webmanifest',
-        'manifest.en.webmanifest'
+        'manifest.en.webmanifest',
+        'manifest.es.webmanifest'
       ],
       manifest: {
         name: 'Solid-Albert Bridge',

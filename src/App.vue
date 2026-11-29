@@ -31,8 +31,13 @@
           :aria-label="$t('app.language')"
           @change="changeLocale"
         >
-          <option value="fr">Français</option>
-          <option value="en">English</option>
+          <option
+            v-for="option in localeOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
         </select>
 
         <button
@@ -63,7 +68,12 @@
 <script>
 import AppToasts from './components/AppToasts.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
-import { persistLocale, applyDocumentMetadata } from './i18n'
+import {
+  applyDocumentMetadata,
+  LOCALE_LABELS,
+  persistLocale,
+  SUPPORTED_LOCALES
+} from './i18n'
 import { applyTheme, resolveInitialTheme } from './utils/theme'
 import { mapGetters } from 'vuex'
 import { inboxState, refreshInboxUnread } from './services/inboxState'
@@ -77,6 +87,10 @@ export default {
   },
   data () {
     return {
+      localeOptions: SUPPORTED_LOCALES.map((value) => ({
+        value,
+        label: LOCALE_LABELS[value]
+      })),
       theme: resolveInitialTheme(),
       inboxTimer: null,
       inboxInitialized: false

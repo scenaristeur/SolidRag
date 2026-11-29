@@ -33,7 +33,7 @@ CORS, limitation de débit et en-têtes de sécurité.
 | État applicatif | `src/store/index.js` | Session, besoins, besoin actif, découverte, cache métier | Facilement remplaçable par Pinia ou un store hôte |
 | Services métier | `src/services/` | Solid, Albert, profil, amis, inbox, index, cohérence, recherche | Oui : c’est la couche la plus réutilisable |
 | Utilitaires | `src/utils/` | Markdown, sources du chat, langue, thème, erreurs, WebID | Oui, la plupart sont des fonctions pures |
-| Internationalisation | `src/i18n/` | Messages FR/EN, configuration `vue-i18n` | Oui, extensible |
+| Internationalisation | `src/i18n/` | Messages FR/EN/ES, configuration `vue-i18n` | Oui, extensible |
 | Backend | `server/` | Proxy Albert sécurisé, re-ranking, filtre de pertinence | Oui, indépendant du front |
 | Tests | `src/**/*.spec.js`, `server/*.spec.js`, `e2e/` | Unitaires, intégration proxy, navigateur, live optionnel | Oui, à adapter |
 
@@ -70,9 +70,10 @@ Cas particulier : `public/needs.md` est indexé dans Albert sous le nom
    - déduplique par document ;
    - applique `openweight-rerank` ;
    - applique le filtre de pertinence `openweight-small`.
-4. Le prompt impose un grounding strict : uniquement les sources fournies,
-   citations obligatoires, aucune connaissance externe, réponse dans la langue
-   de la question.
+4. `utils/language.js` détecte la langue de la question (FR/EN/ES) et fournit
+   les libellés fixes du chat (refus, titres de sources). Le prompt impose un
+   grounding strict : uniquement les sources fournies, citations obligatoires,
+   aucune connaissance externe, réponse dans la langue de la question.
 5. `chatCompletion()` génère la réponse.
 6. `replaceDocumentReferences()` et `filterCitedSources()` nettoient la sortie
    avant affichage ; les sources et liens cités ouvrent `DocumentViewer`.
@@ -192,6 +193,19 @@ et les nœuds blank.
    fichier et chaque suggestion conserve `sourceWebId`, `sourceName` et
    `publicRead` : la vue affiche le Pod d'origine sans jamais écrire chez
    l'autre utilisateur.
+
+### 3.10 Langues de l'interface
+
+1. `SUPPORTED_LOCALES` (`fr`, `en`, `es`) pilote le sélecteur de l'en-tête, la
+   détection du navigateur et la persistance (`solid-locale`).
+2. `messages.js` contient FR/EN ; `messages.es.js` contient ES avec exactement
+   les mêmes clés et paramètres. Les tests comparent les structures et les
+   paramètres `{name}`, `{count}`, etc. entre toutes les langues.
+3. `applyDocumentMetadata()` met à jour `lang`, le titre, la description et le
+   lien vers `manifest.<locale>.webmanifest`.
+4. La détection du chat est indépendante de la langue de l'interface : elle
+   retourne `fr`, `en`, `es` ou `unknown` et retombe sur les libellés français
+   pour une langue non supportée.
 
 ## 4. Contrats de données
 

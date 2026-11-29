@@ -737,7 +737,7 @@ export default {
             userMessage.content
           const previousQuestion = userMessages[userMessages.length - 2]?.content || ''
           const isFollowUp = currentQuestion.length < 30 ||
-            /^(en|ou|et|pour|avec|dans|sur|au|aux)\b/i.test(currentQuestion)
+            /^¿?(en|ou|et|pour|avec|dans|sur|au|aux|y|o|para|con|de)\b/i.test(currentQuestion)
           const baseQuery = isFollowUp && previousQuestion
             ? `${previousQuestion} ${currentQuestion}`
             : currentQuestion

@@ -6,7 +6,7 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 
 ## Terminé récemment
 
-### Internationalisation FR/EN
+### Internationalisation FR/EN/ES
 - [x] `vue-i18n`, messages centralisés, sélecteur de langue persistant.
 - [x] Détection de la langue du navigateur.
 - [x] Dates et nombres localisés avec `Intl`.
@@ -173,10 +173,15 @@ dossiers publics.
 
 ### Quick wins
 
-#### 6. Nouvelles langues
-- [ ] Ajouter l'espagnol, l'allemand, etc. via `src/i18n/messages.js`.
+#### 6. Nouvelles langues — espagnol terminé
+- [x] Ajout de l'espagnol dans `src/i18n/messages.es.js`, branché dans `messages.js`.
+- [x] Sélecteur de langue généré depuis `SUPPORTED_LOCALES` (FR, EN, ES).
+- [x] Détection `es` depuis le navigateur et dans les questions du chat.
+- [x] Libellés du chat, manifest PWA et tests unitaires/E2E en espagnol.
+- [ ] Ajouter d'autres langues (allemand, etc.) avec la même structure.
 **Faisabilité : élevée. Complexité : faible.** Peu de valeur stratégique mais
-très faible risque.
+très faible risque : il suffit de copier la structure des clés FR et de
+fournir un manifest localisé.
 
 ### P3 — Conditionnel
 
@@ -219,9 +224,10 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
-2. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
-3. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+1. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
+2. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+3. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
 
-Le P1 (matching, historique et réindexation planifiée), la modération légère et
-le multi-Pod du P2 sont terminés et couverts par des tests unitaires et E2E.
+Le P1 (matching, historique et réindexation planifiée), la modération légère,
+le multi-Pod du P2 et l'ajout de l'espagnol sont terminés et couverts par des
+tests unitaires et E2E.

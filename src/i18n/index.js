@@ -1,15 +1,22 @@
 import { createI18n } from 'vue-i18n'
 import { messages } from './messages'
 
-export const SUPPORTED_LOCALES = ['fr', 'en']
+export const SUPPORTED_LOCALES = ['fr', 'en', 'es']
 export const LOCALE_STORAGE_KEY = 'solid-locale'
+
+/** Libellés auto-dénommés des langues, affichés dans le sélecteur. */
+export const LOCALE_LABELS = {
+  fr: 'Français',
+  en: 'English',
+  es: 'Español'
+}
 
 /**
  * Détermine la langue initiale :
  * 1. choix explicite mémorisé dans localStorage ;
- * 2. langue du navigateur (anglais si elle commence par « en ») ;
+ * 2. langue du navigateur (préfixe `fr`, `en` ou `es`) ;
  * 3. français par défaut.
- * @returns {'fr'|'en'}
+ * @returns {'fr'|'en'|'es'}
  */
 export function resolveInitialLocale () {
   try {
@@ -24,13 +31,15 @@ export function resolveInitialLocale () {
   const browserLocale = (
     typeof navigator !== 'undefined' && navigator.language
   ) || 'fr'
+  const prefix = browserLocale.toLowerCase()
 
-  return browserLocale.toLowerCase().startsWith('en') ? 'en' : 'fr'
+  const matched = SUPPORTED_LOCALES.find((locale) => prefix.startsWith(locale))
+  return matched || 'fr'
 }
 
 /**
  * Mémorise la langue choisie et met à jour l'attribut `lang` du document.
- * @param {'fr'|'en'} locale
+ * @param {'fr'|'en'|'es'} locale
  */
 export function persistLocale (locale) {
   if (!SUPPORTED_LOCALES.includes(locale)) return

@@ -1,9 +1,13 @@
 /**
- * Messages de l'interface (français / anglais).
+ * Messages de l'interface (français / anglais / espagnol).
  *
  * Le chat conserve sa propre détection de langue pour répondre dans la langue
- * de la question ; cette configuration ne concerne que l'interface.
+ * de la question ; cette configuration ne concerne que l'interface. Les
+ * traductions espagnoles sont dans `messages.es.js` pour garder ce fichier
+ * lisible.
  */
+import { es } from './messages.es'
+
 export const messages = {
   fr: {
     app: {
@@ -1391,7 +1395,8 @@ export const messages = {
       confirm: 'Confirm',
       cancel: 'Cancel'
     }
-  }
+  },
+  es
 }
 
 export default messages

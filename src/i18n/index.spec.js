@@ -24,11 +24,33 @@ describe('i18n', () => {
   })
 
   it('expose les langues supportées', () => {
-    expect(SUPPORTED_LOCALES).toEqual(['fr', 'en'])
+    expect(SUPPORTED_LOCALES).toEqual(['fr', 'en', 'es'])
   })
 
-  it('a les mêmes clés de messages en français et en anglais', () => {
-    expect(flattenKeys(messages.en).sort()).toEqual(flattenKeys(messages.fr).sort())
+  it('a les mêmes clés de messages dans toutes les langues', () => {
+    const reference = flattenKeys(messages.fr).sort()
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(flattenKeys(messages[locale]).sort()).toEqual(reference)
+    }
+  })
+
+  it('vérifie que les paramètres des messages sont identiques', () => {
+    const parameters = (value, prefix = '') => Object.entries(value).flatMap(([key, child]) => {
+      const path = prefix ? `${prefix}.${key}` : key
+      if (child && typeof child === 'object') return parameters(child, path)
+      const names = [...String(child).matchAll(/\{(\w+)\}/g)]
+        .map((match) => match[1]).sort()
+      return names.length ? [[path, names]] : []
+    })
+    const reference = new Map(parameters(messages.fr))
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const translated = new Map(parameters(messages[locale]))
+      expect([...translated.keys()].sort()).toEqual([...reference.keys()].sort())
+      for (const [key, names] of reference) {
+        expect(translated.get(key)).toEqual(names)
+      }
+    }
   })
 
   it('privilégie le choix mémorisé', () => {
@@ -47,8 +69,13 @@ describe('i18n', () => {
     expect(resolveInitialLocale()).toBe('en')
   })
 
-  it('retombe sur le français pour les autres langues', () => {
+  it('détecte l’espagnol depuis le navigateur', () => {
     vi.stubGlobal('navigator', { language: 'es-ES' })
+    expect(resolveInitialLocale()).toBe('es')
+  })
+
+  it('retombe sur le français pour les autres langues', () => {
+    vi.stubGlobal('navigator', { language: 'de-DE' })
     expect(resolveInitialLocale()).toBe('fr')
   })
 
@@ -63,6 +90,24 @@ describe('i18n', () => {
     persistLocale('de')
 
     expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull()
+  })
+
+  it('mémorise et applique l’espagnol', () => {
+    persistLocale('es')
+    i18n.global.locale = 'es'
+
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('es')
+    expect(document.documentElement.lang).toBe('es')
+
+    const manifest = document.createElement('link')
+    manifest.rel = 'manifest'
+    document.head.appendChild(manifest)
+
+    applyDocumentMetadata()
+
+    expect(document.title).toBe(messages.es.app.title)
+    expect(manifest.getAttribute('href')).toBe('/manifest.es.webmanifest')
+    manifest.remove()
   })
 
   it('applique les métadonnées du document selon la langue', () => {
