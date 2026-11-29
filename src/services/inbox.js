@@ -14,6 +14,16 @@ import {
   readFileInPod
 } from './solid'
 import { parseDocumentMarkdown } from './document'
+import {
+  isWebIdBlocked,
+  isMessageTooLong,
+  canSendMessage,
+  recordMessageSent,
+  MAX_MESSAGE_LENGTH,
+  MAX_MESSAGES_PER_WINDOW,
+  MESSAGE_WINDOW_MINUTES,
+  MAX_INBOX_MESSAGES
+} from './inboxModeration'
 import i18n from '../i18n'
 
 const NS_SOLID = 'http://www.w3.org/ns/solid/terms#'
@@ -147,6 +157,15 @@ export async function sendInboxMessage ({
   if (!body || !body.trim()) {
     throw new Error(t('messageRequired'))
   }
+  if (isMessageTooLong(body)) {
+    throw new Error(t('messageTooLong', { max: MAX_MESSAGE_LENGTH }))
+  }
+  if (!canSendMessage()) {
+    throw new Error(t('rateLimited', {
+      limit: MAX_MESSAGES_PER_WINDOW,
+      minutes: MESSAGE_WINDOW_MINUTES
+    }))
+  }
 
   const inboxUrl = await getInboxUrl(recipientWebId)
   if (!inboxUrl) {
@@ -185,6 +204,7 @@ export async function sendInboxMessage ({
       threadId: resolvedThreadId,
       inReplyTo
     })
+    recordMessageSent()
     return url
   }
 
@@ -196,7 +216,9 @@ export async function sendInboxMessage ({
     fetch: session.fetch
   })
 
-  return getSourceUrl(saved)
+  const url = getSourceUrl(saved)
+  recordMessageSent()
+  return url
 }
 
 /**
@@ -204,50 +226,51 @@ export async function sendInboxMessage ({
  * @returns {Promise<Array>}
  */
 export async function listInboxMessages () {
+  let messages = []
+
   if (isMockMode()) {
-    return [...MOCK_MESSAGES].sort(
-      (a, b) => new Date(b.date) - new Date(a.date)
-    )
+    messages = [...MOCK_MESSAGES]
+  } else {
+    const info = getSessionInfo()
+    if (!info.isLoggedIn || !info.webId) return []
+
+    const inboxUrl = await getInboxUrl(info.webId)
+    if (!inboxUrl) return []
+
+    const items = await listContainer(inboxUrl)
+    const files = items
+      .filter((item) => !item.isContainer)
+      .filter((item) => /\.(md|markdown|txt|jsonld|ttl)$/i.test(item.name))
+      .slice(0, MAX_INBOX_MESSAGES)
+
+    messages = (await Promise.all(files.map(async (item) => {
+      try {
+        const content = await readFileInPod(item.url)
+        const { frontmatter, body } = parseDocumentMarkdown(content)
+        return {
+          url: item.url,
+          from: frontmatter.from || '',
+          fromName: frontmatter.fromName || '',
+          to: frontmatter.to || '',
+          date: frontmatter.date || item.modified || '',
+          subject: frontmatter.subject || '',
+          body: body.trim() || content,
+          resourceUrl: frontmatter.resource || '',
+          resourceTitle: frontmatter.resourceTitle || '',
+          threadId: frontmatter.threadId || item.url,
+          inReplyTo: frontmatter.inReplyTo || ''
+        }
+      } catch (error) {
+        console.warn(`Lecture du message ${item.url} impossible :`, error.message)
+        return null
+      }
+    }))).filter(Boolean)
   }
 
-  const info = getSessionInfo()
-  if (!info.isLoggedIn || !info.webId) return []
-
-  const inboxUrl = await getInboxUrl(info.webId)
-  if (!inboxUrl) return []
-
-  const items = await listContainer(inboxUrl)
-  const files = items
-    .filter((item) => !item.isContainer)
-    .filter((item) => /\.(md|markdown|txt|jsonld|ttl)$/i.test(item.name))
-    .slice(0, 50)
-
-  const messages = await Promise.all(files.map(async (item) => {
-    try {
-      const content = await readFileInPod(item.url)
-      const { frontmatter, body } = parseDocumentMarkdown(content)
-      return {
-        url: item.url,
-        from: frontmatter.from || '',
-        fromName: frontmatter.fromName || '',
-        to: frontmatter.to || '',
-        date: frontmatter.date || item.modified || '',
-        subject: frontmatter.subject || '',
-        body: body.trim() || content,
-        resourceUrl: frontmatter.resource || '',
-        resourceTitle: frontmatter.resourceTitle || '',
-        threadId: frontmatter.threadId || item.url,
-        inReplyTo: frontmatter.inReplyTo || ''
-      }
-    } catch (error) {
-      console.warn(`Lecture du message ${item.url} impossible :`, error.message)
-      return null
-    }
-  }))
-
   return messages
-    .filter(Boolean)
+    .filter((message) => !isWebIdBlocked(message.from))
     .sort((a, b) => new Date(b.date) - new Date(a.date))
+    .slice(0, MAX_INBOX_MESSAGES)
 }
 
 export default {

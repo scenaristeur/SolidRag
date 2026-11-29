@@ -21,6 +21,14 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 - [x] Suggestions Albert et correspondances de compétences fusionnées sans doublon.
 - [x] Tests unitaires et E2E FR/EN du matching.
 
+### Modération légère
+- [x] Blocage local d'un expéditeur et filtrage de ses messages dans l'inbox.
+- [x] Signalement local d'un message, sans écriture dans le Pod.
+- [x] Limite de taille des messages (4000 caractères) à l'envoi.
+- [x] Limite de 10 messages par fenêtre de 10 minutes, appliquée à l'envoi.
+- [x] Plafond explicite de 50 messages traités par lecture d'inbox.
+- [x] Tests unitaires et E2E du blocage, du signalement et des limites.
+
 ### Historique et réindexation planifiée
 - [x] Historique local des exécutions (date, origine, périmètre, succès, échecs).
 - [x] Affichage et effacement de l'historique dans la page **Index**.
@@ -142,12 +150,12 @@ désactivable.
 
 ### P2 — Ouverture et échelle
 
-#### 4. Modération légère
-- [ ] Bloquer un expéditeur (filtre local des inbox).
-- [ ] Signaler un message.
-- [ ] Limiter la taille des messages et le nombre de messages par fenêtre.
-**Faisabilité : moyenne. Complexité : moyenne.** Dépend des ACL et des
-politiques du fournisseur de Pod.
+#### 4. Modération légère — terminé
+- [x] Bloquer un expéditeur (filtre local des inbox).
+- [x] Signaler un message.
+- [x] Limiter la taille des messages et le nombre de messages par fenêtre.
+**Faisabilité : moyenne. Complexité : moyenne.** Le filtrage reste local : un
+blocage réel de l'écriture dépend des ACL et des politiques du fournisseur de Pod.
 
 #### 5. Multi-Pod / multi-compte
 - [ ] Changer de Pod sans perdre les besoins locaux.
@@ -191,8 +199,9 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 - **Identité** : l'expéditeur est déclaré dans le message, mais l'authenticité
   repose sur la signature/les ACL du Pod. Une vérification cryptographique
   (signature LD) serait une évolution P3.
-- **Anti-spam** : à traiter côté Pod (rate limiting, listes de blocage) ou via
-  un service de modération.
+- **Anti-spam** : l'application fournit un filtre local (blocage, signalement,
+  limites d'envoi) ; un vrai anti-spam reste à traiter côté Pod (rate limiting,
+  listes de blocage) ou via un service de modération.
 - **WAC/ACP** : le partage ciblé dépend du modèle de contrôle d'accès du Pod.
   Certains serveurs peuvent refuser ou nécessiter une configuration différente.
 - **Annuaire global** : non implémenté. La découverte se limite aux WebID
@@ -201,11 +210,10 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Modération légère** — avant une ouverture plus large du réseau.
-2. **Multi-Pod** — changer de Pod et comparer les corpus.
-3. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
-4. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
-5. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+1. **Multi-Pod** — changer de Pod et comparer les corpus.
+2. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
+3. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
+4. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
 
-Le P1 (matching, historique et réindexation planifiée) est terminé et couvert
-par des tests unitaires et E2E.
+Le P1 (matching, historique et réindexation planifiée) et la modération légère
+du P2 sont terminés et couverts par des tests unitaires et E2E.

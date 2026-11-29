@@ -73,6 +73,8 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Badge de messages non lus dans la navigation
 - Rafraîchissement automatique de l'inbox et notification des nouveaux messages
 - Auteurs reliés à leur profil Solid
+- Signalement local d'un message et blocage d'un expéditeur (filtre local de l'inbox)
+- Limite de taille des messages et de nombre d'envois (10 messages / 10 minutes)
 
 ### 5. État de l'index Albert
 - Page **Index** : liste des fichiers indexables du dossier public du Pod, y compris les sous-dossiers
@@ -139,6 +141,7 @@ src/
 │   ├── fork.js          # Création de forks et mise à jour des URI parent/descendants
 │   ├── friends.js       # Découverte des amis foaf:knows et de leurs ressources publiques
 │   ├── inbox.js         # Découverte d'inbox, envoi et lecture de messages
+│   ├── inboxModeration.js # Blocage, signalements et limites d'envoi locales
 │   ├── inboxState.js    # Badge et suivi des messages non lus
 │   ├── indexStatus.js   # État de l'index Albert, hash et réindexation ciblée
 │   ├── matching.js      # Scoring pur besoin ↔ compétences des amis
@@ -415,8 +418,8 @@ npm run test:all
 Les tests d'interface utilisateur sont écrits avec [Playwright](https://playwright.dev).
 Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
 multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
-des amis `foaf:knows`, le matching compétences ↔ besoins, l'historique et la
-réindexation planifiée de l'index, et le chat RAG.
+des amis `foaf:knows`, le matching compétences ↔ besoins, la modération de
+l'inbox, l'historique et la réindexation planifiée de l'index, et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)

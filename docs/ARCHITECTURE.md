@@ -106,6 +106,10 @@ un autre Pod et pour éviter les préflights CORS inutiles.
 - Le badge de non-lus est local (`localStorage`) : Solid ne fournit pas
   d’accusé de lecture.
 - Le rafraîchissement utilise un polling de 30 secondes, pas du SSE.
+- La modération est locale (`inboxModeration.js`) : blocage d'un expéditeur,
+  signalement d'un message, limite de taille et limite d'envoi par fenêtre.
+- `listInboxMessages()` applique le blocage avant le tri et le badge non-lu : la
+  vue et la navigation restent cohérentes. Aucun message n'est supprimé du Pod.
 
 ### 3.5 CRUD du profil WebID
 
@@ -152,6 +156,19 @@ et les nœuds blank.
 5. La réindexation planifiée reste désactivée par défaut
    (`solid-albert-reindex-schedule`, 1440 minutes). Aucune écriture Albert
    n'est déclenchée sans activation explicite.
+
+### 3.8 Modération légère de l'inbox
+
+1. `inboxModeration.js` stocke dans `localStorage` : les WebID bloqués, les
+   signalements et les horodatages d'envoi de la fenêtre courante.
+2. `sendInboxMessage()` refuse un corps de plus de 4000 caractères et plus de
+   10 envois par fenêtre de 10 minutes. L'envoi réussi est ensuite enregistré.
+3. `ContactDialog` applique les mêmes limites avant l'appel réseau et affiche un
+   compteur de caractères ; le service reste autoritatif.
+4. `listInboxMessages()` masque les messages dont le `from` est bloqué et
+   plafonne la lecture à 50 fichiers. Le badge non-lu utilise la même fonction.
+5. Un signalement est local et dédupliqué par URL du message ; il n'écrit rien
+   dans le Pod. Le blocage est un filtre d'affichage, pas une modification ACL.
 
 ## 4. Contrats de données
 
@@ -275,7 +292,10 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 
 - Pas d’annuaire global de Pods ni de découverte hors `foaf:knows`.
 - Pas de temps réel garanti pour l’inbox : polling par défaut.
-- Pas d’accusé de lecture Solid ; le suivi des non-lus est local.
+- Pas d'accusé de lecture Solid ; le suivi des non-lus est local.
+- Le blocage d'un expéditeur et les signalements sont locaux au navigateur :
+  ils n'empêchent pas des écritures directes dans l'inbox et ne sont pas
+  synchronisés entre appareils.
 - Pas d'action automatique sur les doublons détectés par la page Cohérence.
 - La réindexation planifiée est locale au navigateur et opt-in ; elle ne
   remplace pas une planification serveur partagée entre appareils.

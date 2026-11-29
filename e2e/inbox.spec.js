@@ -79,4 +79,75 @@ test.describe('Inbox Solid et échanges', () => {
     await page.getByRole('button', { name: 'Annuler' }).click()
     await expect(page.getByRole('heading', { level: 2, name: /Contacter/ })).toBeHidden()
   })
+
+  test('signale puis bloque localement un expéditeur', async ({ page }) => {
+    await login(page)
+    await page.goto('/inbox')
+
+    await page.getByRole('button', { name: 'Signaler' }).click()
+    await expect(page.locator('.toast', {
+      hasText: 'Message signalé localement.'
+    })).toBeVisible()
+    await expect(page.locator('.thread-message').getByRole('button', {
+      name: 'Signalé',
+      exact: true
+    })).toBeDisabled()
+
+    await page.locator('.thread-message').getByRole('button', { name: 'Bloquer' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect(dialog).toContainText('Les messages de spoggy32 seront masqués')
+    await dialog.getByRole('button', { name: 'Bloquer' }).click()
+
+    await expect(page.getByText('Aucun message pour le moment.')).toBeVisible()
+    const blocked = page.locator('.blocked-senders')
+    await expect(blocked).toContainText('Expéditeurs bloqués')
+    await expect(blocked).toContainText('spoggy32')
+
+    await blocked.getByRole('button', { name: 'Débloquer' }).click()
+    await expect(page.getByRole('heading', {
+      level: 3,
+      name: 'Bienvenue sur le réseau'
+    })).toBeVisible()
+  })
+
+  test('refuse un message trop long dans le formulaire', async ({ page }) => {
+    await login(page)
+    await page.goto('/needs')
+
+    await page.getByLabel('Décrivez votre besoin :')
+      .fill('Je cherche un partenaire pour un projet de film')
+    await page.getByLabel(/Partager ce besoin avec la communauté/).check()
+    await page.getByRole('button', { name: 'Ajouter le besoin' }).click()
+    await page.locator('.need-card.shared').getByRole('button', { name: 'Contacter' }).click()
+
+    await page.getByLabel('Message :').fill('x'.repeat(4001))
+
+    await expect(page.getByText('4001/4000 caractères')).toBeVisible()
+    await expect(page.getByText('Le message ne doit pas dépasser 4000 caractères.'))
+      .toBeVisible()
+    await expect(page.getByRole('button', { name: 'Envoyer le message' })).toBeDisabled()
+  })
+
+  test('refuse un envoi quand la fenêtre locale est pleine', async ({ page }) => {
+    await page.addInitScript(() => {
+      const now = Date.now()
+      localStorage.setItem('solid-inbox-send-window', JSON.stringify(
+        Array.from({ length: 10 }, () => now)
+      ))
+    })
+
+    await login(page)
+    await page.goto('/needs')
+
+    await page.getByLabel('Décrivez votre besoin :')
+      .fill('Je cherche un partenaire pour un projet de film')
+    await page.getByLabel(/Partager ce besoin avec la communauté/).check()
+    await page.getByRole('button', { name: 'Ajouter le besoin' }).click()
+    await page.locator('.need-card.shared').getByRole('button', { name: 'Contacter' }).click()
+
+    await page.getByLabel('Message :').fill('Bonjour, discutons de ce projet.')
+
+    await expect(page.getByText(/Limite atteinte : 10 messages/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Envoyer le message' })).toBeDisabled()
+  })
 })

@@ -43,11 +43,31 @@
                 v-model="message"
                 rows="6"
                 required
+                aria-describedby="contactMessageHint"
+                :aria-invalid="tooLong"
+                :class="{ 'input-error': tooLong }"
                 :placeholder="$t('inbox.contactMessagePlaceholder')"
               ></textarea>
+              <p
+                id="contactMessageHint"
+                class="field-hint"
+                :class="{ 'error-text': tooLong }"
+              >
+                {{ $t('inbox.messageCounter', {
+                  count: messageLength,
+                  max: maxMessageLength
+                }) }}
+              </p>
+              <p v-if="sendLimitReached" class="hint">
+                {{ $t('inbox.rateLimitHint', { remaining: remainingMessages }) }}
+              </p>
             </div>
 
             <p v-if="error" class="error">{{ error }}</p>
+            <p v-else-if="tooLong" class="error">
+              {{ $t('inbox.messageTooLong', { max: maxMessageLength }) }}
+            </p>
+            <p v-else-if="sendLimitReached" class="error">{{ rateLimitMessage }}</p>
 
             <div class="dialog-actions">
               <button type="button" class="btn btn-outline" @click="close">
@@ -56,7 +76,7 @@
               <button
                 type="submit"
                 class="btn btn-primary"
-                :disabled="sending || !message.trim()"
+                :disabled="sending || !message.trim() || tooLong || sendLimitReached"
               >
                 {{ sending ? $t('inbox.sending') : $t('inbox.send') }}
               </button>
@@ -71,6 +91,13 @@
 <script>
 import { mapGetters } from 'vuex'
 import { sendInboxMessage } from '../services/inbox'
+import {
+  canSendMessage,
+  getRemainingMessages,
+  MAX_MESSAGE_LENGTH,
+  MAX_MESSAGES_PER_WINDOW,
+  MESSAGE_WINDOW_MINUTES
+} from '../services/inboxModeration'
 import { getSessionInfo } from '../services/solid'
 import { fetchWebIdDisplayName } from '../services/profile'
 import { notifyError, notifySuccess } from '../services/notifications'
@@ -95,7 +122,11 @@ export default {
       subject: '',
       message: '',
       sending: false,
-      error: ''
+      error: '',
+      maxMessageLength: MAX_MESSAGE_LENGTH,
+      maxMessagesPerWindow: MAX_MESSAGES_PER_WINDOW,
+      messageWindowMinutes: MESSAGE_WINDOW_MINUTES,
+      remainingMessages: getRemainingMessages()
     }
   },
   computed: {
@@ -105,6 +136,21 @@ export default {
     },
     recipientName () {
       return this.recipient?.name || this.recipientWebId
+    },
+    messageLength () {
+      return this.message.length
+    },
+    tooLong () {
+      return this.messageLength > this.maxMessageLength
+    },
+    sendLimitReached () {
+      return this.remainingMessages === 0
+    },
+    rateLimitMessage () {
+      return this.$t('inbox.rateLimited', {
+        limit: this.maxMessagesPerWindow,
+        minutes: this.messageWindowMinutes
+      })
     }
   },
   watch: {
@@ -114,6 +160,7 @@ export default {
         this.message = ''
         this.error = ''
         this.sending = false
+        this.remainingMessages = getRemainingMessages()
         this.$nextTick(() => this.$refs.subjectField?.focus())
       }
     }
@@ -137,6 +184,19 @@ export default {
     },
     async send () {
       if (!this.message.trim()) return
+      if (this.tooLong) {
+        this.error = this.$t('inbox.messageTooLong', {
+          max: this.maxMessageLength
+        })
+        notifyError(this.error)
+        return
+      }
+      if (!canSendMessage()) {
+        this.remainingMessages = 0
+        this.error = this.rateLimitMessage
+        notifyError(this.error)
+        return
+      }
 
       const info = getSessionInfo()
       if (!info.isLoggedIn || !info.webId) {
@@ -162,6 +222,7 @@ export default {
           inReplyTo: this.inReplyTo
         })
 
+        this.remainingMessages = getRemainingMessages()
         notifySuccess(this.$t('inbox.sent', { name: this.recipientName }))
         this.$emit('sent')
         this.$emit('close')
@@ -255,6 +316,21 @@ export default {
   border: 1px solid #ccc;
   border-radius: 4px;
   font-family: inherit;
+}
+
+.form-group textarea.input-error {
+  border-color: #c62828;
+}
+
+.field-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: #6c757d;
+  text-align: right;
+}
+
+.error-text {
+  color: #c62828;
 }
 
 .error {

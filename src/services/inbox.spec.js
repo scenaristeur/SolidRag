@@ -1,4 +1,9 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  blockWebId,
+  clearModerationData,
+  MAX_MESSAGE_LENGTH
+} from './inboxModeration'
 
 let getInboxUrl
 let listInboxMessages
@@ -12,6 +17,10 @@ beforeAll(async () => {
   listInboxMessages = inbox.listInboxMessages
   sendInboxMessage = inbox.sendInboxMessage
   buildInboxMessageMarkdown = inbox.buildInboxMessageMarkdown
+})
+
+beforeEach(() => {
+  clearModerationData()
 })
 
 describe('inbox Solid (mode mock)', () => {
@@ -86,5 +95,36 @@ describe('inbox Solid (mode mock)', () => {
       inReplyTo: 'https://alice.example.com/inbox/message-1.md'
     })
     expect(body.trim()).toBe('Bonjour, parlons de ce document.')
+  })
+
+  it('masque les messages des expéditeurs bloqués', async () => {
+    const from = 'https://spoggy32.solidcommunity.net/profile/card#me'
+    blockWebId(from)
+
+    const messages = await listInboxMessages()
+    expect(messages.some((message) => message.from === from)).toBe(false)
+  })
+
+  it('refuse un message trop long', async () => {
+    await expect(sendInboxMessage({
+      recipientWebId: 'https://alice.example.com/profile/card#me',
+      body: 'x'.repeat(MAX_MESSAGE_LENGTH + 1)
+    })).rejects.toThrow(/caractères/)
+  })
+
+  it('limite le nombre de messages envoyés dans la fenêtre', async () => {
+    const recipientWebId = 'https://alice.example.com/profile/card#me'
+
+    for (let index = 0; index < 10; index++) {
+      await sendInboxMessage({
+        recipientWebId,
+        body: `Message ${index}`
+      })
+    }
+
+    await expect(sendInboxMessage({
+      recipientWebId,
+      body: 'Un message de trop'
+    })).rejects.toThrow(/Limite atteinte/)
   })
 })

@@ -34,7 +34,7 @@ résultats.
 | Historique d'index | `src/services/reindexHistory.js` | `localStorage` | Décision pure si réglages/historique sont injectés |
 | Profil / amis | `src/services/profile.js`, `profileEdit.js`, `friends.js`, `profileMock.js` | `@inrupt/solid-client`, `vue-i18n` | RDF, `foaf:knows`, `schema:skills` |
 | Matching | `src/services/matching.js` | aucune | 100 % pur : à copier tel quel |
-| Inbox | `src/services/inbox.js`, `inboxState.js` | `@inrupt/solid-client`, `js-yaml`, `vue-i18n` | `inboxState` utilise Vue `reactive` |
+| Inbox | `src/services/inbox.js`, `inboxState.js`, `inboxModeration.js` | `@inrupt/solid-client`, `js-yaml`, `vue-i18n` | Badge et modération dans `localStorage` |
 | Recherche / cohérence / suggestions | `search.js`, `coherence.js`, `suggestions.js` | services ci-dessus | Parties pures facilement testables |
 | UI générique | `confirm.js`, `notifications.js` | `vue` | Peuvent être remplacées par l’hôte |
 
@@ -192,6 +192,27 @@ const messages = await listInboxMessages()
 Conserver le frontmatter Markdown et `threadId` / `inReplyTo` pour garder les
 fils de discussion.
 
+#### Modération locale
+
+```js
+import {
+  blockWebId,
+  reportMessage,
+  canSendMessage,
+  MAX_MESSAGE_LENGTH
+} from './services/inboxModeration'
+
+blockWebId('https://bob.example.com/profile/card#me')
+reportMessage(message, 'spam')
+
+if (!canSendMessage()) throw new Error('Trop de messages envoyés')
+```
+
+Les décisions de fenêtre sont pures (`canSendWithTimestamps`) et les données
+restent dans `localStorage` sous le préfixe `solid-inbox-`. Adapter `getStorage()`
+si l'application hôte a son propre stockage. Ne pas présenter ce filtre comme
+une sécurité serveur : un vrai blocage nécessite une modification des ACL du Pod.
+
 ### 3.6 Réutiliser le suivi d’index
 
 ```js
@@ -272,6 +293,8 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 - [ ] Conserver `cache: 'no-store'` pour les listes Solid.
 - [ ] Conserver `credentials: 'omit'` pour les lectures publiques des amis.
 - [ ] Garder le scoring besoin ↔ compétences pur si vous réutilisez `matching.js`.
+- [ ] Garder le blocage et les signalements locaux ; ne pas les présenter comme
+      une modération serveur.
 - [ ] Laisser la réindexation planifiée désactivée par défaut (opt-in explicite).
 - [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
       parseur compatible.
@@ -285,6 +308,8 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 - Ne pas utiliser de secret Solid préfixé `VITE_`.
 - Ne pas remplacer un filtre LLM vide (`[]`) par « tous les documents ».
 - Ne pas crawler tous les Pods pour découvrir des ressources.
+- Ne pas présenter le blocage local d'un expéditeur comme une modification des
+  ACL du Pod.
 - Ne pas déclencher de réindexation planifiée sans opt-in explicite.
 - Ne pas supprimer automatiquement les doublons détectés par l’analyse de
   cohérence.

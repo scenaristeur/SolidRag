@@ -19,6 +19,25 @@
     </div>
 
     <template v-else>
+      <section v-if="blockedWebIds.length" class="blocked-senders">
+        <h3>{{ $t('inbox.blockedTitle') }}</h3>
+        <ul>
+          <li v-for="webId in blockedWebIds" :key="webId">
+            <span class="blocked-identity">
+              <strong>{{ displayName(webId) }}</strong>
+              <code>{{ webId }}</code>
+            </span>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              @click="unblock(webId)"
+            >
+              {{ $t('inbox.unblock') }}
+            </button>
+          </li>
+        </ul>
+      </section>
+
       <p v-if="loading" class="hint">{{ $t('common.loading') }}</p>
       <p v-else-if="error" class="error">{{ error }}</p>
       <div v-else-if="messages.length === 0" class="empty-state">
@@ -44,6 +63,7 @@
               v-for="message in thread.messages"
               :key="message.url"
               class="thread-message"
+              :class="{ 'reported-message': isMessageReported(message) }"
             >
               <p class="meta">
                 {{ $t('inbox.from') }}
@@ -86,6 +106,25 @@
                 >
                   {{ $t('inbox.openProfile') }}
                 </a>
+                <button
+                  v-if="message.from"
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  :disabled="isMessageReported(message)"
+                  @click="report(message)"
+                >
+                  {{ isMessageReported(message)
+                    ? $t('inbox.reported')
+                    : $t('inbox.report') }}
+                </button>
+                <button
+                  v-if="message.from && !isWebIdBlocked(message.from)"
+                  type="button"
+                  class="btn btn-sm btn-outline btn-danger"
+                  @click="block(message)"
+                >
+                  {{ $t('inbox.block') }}
+                </button>
               </footer>
             </div>
           </div>
@@ -110,6 +149,17 @@
 import { mapGetters } from 'vuex'
 import { listInboxMessages } from '../services/inbox'
 import { markInboxSeen } from '../services/inboxState'
+import {
+  blockWebId,
+  getBlockedWebIds,
+  getMessageKey,
+  getReports,
+  isWebIdBlocked as isBlockedWebId,
+  reportMessage,
+  unblockWebId
+} from '../services/inboxModeration'
+import { confirmAction } from '../services/confirm'
+import { notifySuccess } from '../services/notifications'
 import { renderMarkdown } from '../utils/markdown'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 import { getUserFacingError } from '../utils/errors'
@@ -138,6 +188,8 @@ export default {
         threadId: '',
         inReplyTo: ''
       },
+      blockedWebIds: getBlockedWebIds(),
+      reportedKeys: getReports().map((entry) => entry.messageKey),
       refreshTimer: null
     }
   },
@@ -201,6 +253,8 @@ export default {
       this.loading = true
       this.error = ''
       try {
+        this.blockedWebIds = getBlockedWebIds()
+        this.reportedKeys = getReports().map((entry) => entry.messageKey)
         this.messages = await listInboxMessages()
         markInboxSeen()
       } catch (error) {
@@ -227,6 +281,41 @@ export default {
         inReplyTo: message.url
       }
       this.showContactDialog = true
+    },
+    async block (message) {
+      if (!message.from) return
+
+      const name = message.fromName || this.displayName(message.from)
+      const confirmed = await confirmAction({
+        title: this.$t('inbox.blockTitle'),
+        message: this.$t('inbox.blockConfirm', { name }),
+        confirmLabel: this.$t('inbox.block'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      blockWebId(message.from)
+      await this.loadMessages()
+      notifySuccess(this.$t('inbox.blockedNotice'))
+    },
+    async unblock (webId) {
+      unblockWebId(webId)
+      await this.loadMessages()
+      notifySuccess(this.$t('inbox.unblockedNotice'))
+    },
+    report (message) {
+      if (this.isMessageReported(message)) return
+      reportMessage(message)
+      this.reportedKeys = getReports().map((entry) => entry.messageKey)
+      notifySuccess(this.$t('inbox.reportedNotice'))
+    },
+    isMessageReported (message) {
+      const key = getMessageKey(message)
+      return Boolean(key) && this.reportedKeys.includes(key)
+    },
+    isWebIdBlocked (webId) {
+      return isBlockedWebId(webId)
     },
     displayName (webId) {
       return getWebIdDisplayName(webId)
@@ -321,6 +410,52 @@ export default {
   padding-top: 0;
 }
 
+.thread-message.reported-message {
+  border-left: 3px solid #ef6c00;
+  padding-left: 0.75rem;
+}
+
+.blocked-senders {
+  margin-top: 1.5rem;
+  background: #fff3e0;
+  border: 1px solid #ffb74d;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.blocked-senders h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.blocked-senders ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.blocked-senders li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.blocked-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.blocked-identity code {
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
 .thread-message footer {
   display: flex;
   gap: 0.5rem;
@@ -379,6 +514,20 @@ export default {
   border-color: #3a3a3a;
 }
 
+[data-theme="dark"] .blocked-senders {
+  background: #3e2f1d;
+  border-color: #8d6e3a;
+}
+
+[data-theme="dark"] .blocked-identity code {
+  color: #b0bec5;
+}
+
+[data-theme="dark"] .btn-danger {
+  color: #ef9a9a;
+  border-color: #ef9a9a;
+}
+
 [data-theme="dark"] .resource-card-label,
 [data-theme="dark"] .resource-card a {
   color: #90caf9;
@@ -420,6 +569,11 @@ export default {
   background-color: transparent;
   color: #1976D2;
   border: 1px solid #1976D2;
+}
+
+.btn-danger {
+  color: #c62828;
+  border-color: #c62828;
 }
 
 .btn-sm {
