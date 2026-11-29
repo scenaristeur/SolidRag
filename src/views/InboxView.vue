@@ -75,6 +75,13 @@
                 >{{ message.fromName || displayName(message.from) }}</a>
                 <span v-else>{{ $t('common.anonymous') }}</span>
                 — {{ formatDate(message.date) }}
+                <span
+                  class="signature-badge"
+                  :class="`signature-${signatureStatus(message)}`"
+                  role="status"
+                >
+                  {{ signatureLabel(message) }}
+                </span>
               </p>
 
               <div v-if="message.resourceUrl" class="resource-card">
@@ -317,6 +324,20 @@ export default {
     isWebIdBlocked (webId) {
       return isBlockedWebId(webId)
     },
+    signatureStatus (message) {
+      return message.signature?.status || 'unsigned'
+    },
+    signatureLabel (message) {
+      const status = this.signatureStatus(message)
+      const labels = {
+        verified: 'inbox.signature.verified',
+        unsigned: 'inbox.signature.unsigned',
+        invalid: 'inbox.signature.invalid',
+        unknownKey: 'inbox.signature.unknownKey',
+        unavailable: 'inbox.signature.unavailable'
+      }
+      return this.$t(labels[status] || labels.unsigned)
+    },
     displayName (webId) {
       return getWebIdDisplayName(webId)
     },
@@ -472,6 +493,33 @@ export default {
 
 .meta a {
   color: #1976D2;
+}
+
+.signature-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.signature-verified {
+  background: #e8f5e9;
+  color: #1b5e20;
+}
+
+.signature-unsigned,
+.signature-unavailable {
+  background: #e9ecef;
+  color: #495057;
+}
+
+.signature-invalid,
+.signature-unknownKey {
+  background: #ffebee;
+  color: #b71c1c;
 }
 
 .resource-card {

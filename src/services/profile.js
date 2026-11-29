@@ -20,6 +20,7 @@ export const SCHEMA_NAME = 'http://schema.org/name'
 export const SCHEMA_SKILLS = 'http://schema.org/skills'
 export const SCHEMA_KNOWS_ABOUT = 'http://schema.org/knowsAbout'
 export const SOLID_PUBLIC_ID = `${NS_SOLID}publicId`
+export const SEC_PUBLIC_KEY_JWK = 'https://w3id.org/security#publicKeyJwk'
 
 export const SKILL_PREDICATES = [SCHEMA_SKILLS, SCHEMA_KNOWS_ABOUT]
 
@@ -40,6 +41,23 @@ function freshFetch (url, options = {}) {
 function normalizeStorageUrl (url) {
   if (!url) return ''
   return url.endsWith('/') ? url : `${url}/`
+}
+
+/**
+ * Lit la clé publique de signature des messages, publiée dans le profil sous
+ * forme de JWK sérialisé. Les profils qui n'en ont pas restent null.
+ */
+export function readPublicKeyJwk (thing) {
+  if (!thing) return null
+  const raw = getStringNoLocale(thing, SEC_PUBLIC_KEY_JWK)
+  if (!raw) return null
+  try {
+    const jwk = JSON.parse(raw)
+    if (!jwk || typeof jwk !== 'object' || !jwk.x || !jwk.y) return null
+    return jwk
+  } catch {
+    return null
+  }
 }
 
 function literalNameFromSubject (rdfDataset, subjectValue) {
@@ -164,16 +182,21 @@ export function readSkills (dataset, thing) {
  * le cache (utile pour le profil de l'utilisateur courant).
  *
  * @param {string} webId
- * @param {{ force?: boolean, public?: boolean }} [options]
+ * @param {{ force?: boolean, public?: boolean, cache?: boolean }} [options]
  * @returns {Promise<{ webId: string, name: string, storage: string, knows: string[], skills: string[], skillEntries: Array } | null>}
  */
-export async function fetchWebIdProfile (webId, { force = false, public: usePublic = false } = {}) {
+export async function fetchWebIdProfile (webId, {
+  force = false,
+  public: usePublic = false,
+  cache = true
+} = {}) {
   if (!webId) return null
 
   if (isMockMode()) {
     const mock = getMockProfile()
     return {
       ...mock,
+      publicKeyJwk: mock.publicKeyJwk || null,
       skillEntries: (mock.skills || []).map((name) => ({
         name,
         ref: '',
@@ -214,6 +237,7 @@ export async function fetchWebIdProfile (webId, { force = false, public: usePubl
         ),
         knows: getUrlAll(thing, FOAF_KNOWS),
         skills: [...new Set(skillEntries.map((entry) => entry.name))],
+        publicKeyJwk: readPublicKeyJwk(thing),
         skillEntries
       }
     : {
@@ -222,10 +246,15 @@ export async function fetchWebIdProfile (webId, { force = false, public: usePubl
         storage: '',
         knows: [],
         skills: [],
+        publicKeyJwk: null,
         skillEntries: []
       }
 
-  profileCache.set(webId, { profile, timestamp: Date.now() })
+  // Une lecture publique faite uniquement pour vérifier une signature ne doit
+  // pas remplacer un profil authentifié plus complet dans le cache.
+  if (cache) {
+    profileCache.set(webId, { profile, timestamp: Date.now() })
+  }
   return profile
 }
 

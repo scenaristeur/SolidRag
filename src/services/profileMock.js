@@ -13,7 +13,8 @@ const DEFAULT_PROFILE = {
   name: 'Alice',
   storage: 'https://alice.example.com/',
   knows: ['https://bob.example.com/profile/card#me'],
-  skills: ['Solid', 'Accessibilité']
+  skills: ['Solid', 'Accessibilité'],
+  publicKeyJwk: null
 }
 
 function cloneProfile (profile) {

@@ -76,6 +76,10 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Auteurs reliés à leur profil Solid
 - Signalement local d'un message et blocage d'un expéditeur (filtre local de l'inbox)
 - Limite de taille des messages et de nombre d'envois (10 messages / 10 minutes)
+- **Signature LD** des messages envoyés (ECDSA P-256 / ES256) et vérification de
+  l'expéditeur avec la clé publique de son profil WebID
+- Badge d'authenticité dans la page **Messages** : vérifié, non signé, signature
+  invalide, clé introuvable ou vérification indisponible
 
 ### 5. État de l'index Albert
 - Page **Index** : liste des fichiers indexables du dossier public du Pod, y compris les sous-dossiers
@@ -151,6 +155,7 @@ src/
 │   ├── inboxState.js    # Badge et suivi des messages non lus
 │   ├── indexStatus.js   # État de l'index Albert, hash et réindexation ciblée
 │   ├── matching.js      # Scoring pur besoin ↔ compétences des amis
+│   ├── messageSignature.js # Preuves ES256 et vérification de l'expéditeur
 │   ├── multiPod.js      # Candidats et racines publiques pour la comparaison
 │   ├── needs.js         # Besoins partagés (needs.md ↔ shared-needs.md)
 │   ├── offline.js       # Cache local et file d'attente des écritures (opt-in)
@@ -380,6 +385,41 @@ pas mis en cache ni mis en file. Le service réutilisable est
 `src/services/offline.js` : il ne dépend ni de Vue ni de l'i18n et reçoit un
 `executor` pour le rejeu.
 
+### Signature des messages et authenticité
+
+Les messages envoyés depuis l'application sont signés automatiquement quand
+l'expéditeur est connecté :
+
+- la preuve est stockée dans le frontmatter Markdown sous la clé `proof`
+  (`JsonWebSignature2020`, algorithme `ES256`, `proofPurpose: assertionMethod`) ;
+- elle porte sur une sérialisation JSON canonique des champs du message
+  (expéditeur, destinataire, date, objet, corps, ressource liée, fil) ;
+- la clé privée ECDSA P-256 reste dans le `localStorage` du navigateur, sous
+  `solid-message-signing-key-v1`, séparée par WebID ; la clé publique JWK est
+  publiée dans le profil WebID avec le prédicat
+  `https://w3id.org/security#publicKeyJwk` ;
+- un envoi échoue explicitement si la clé publique déjà publiée ne correspond
+  pas à la clé locale (autre appareil ou rotation) : aucun message n'est envoyé
+  silencieusement sans preuve ;
+- un message sans `senderWebId` reste non signé pour la compatibilité avec les
+  anciens échanges.
+
+À la lecture, chaque message reçoit un statut d'authenticité affiché dans la
+page **Messages** :
+
+| Statut | Signification |
+|---|---|
+| `verified` | Signature valide avec la clé publique du profil de l'expéditeur |
+| `unsigned` | Aucune preuve dans le message |
+| `invalid` | Preuve mal formée, expéditeur différent ou signature qui ne vérifie pas |
+| `unknownKey` | Aucune clé publique déclarée dans le profil de l'expéditeur |
+| `unavailable` | Web Crypto ou lecteur de clé indisponible |
+
+La rotation de clé invalide les anciennes signatures : les messages restent
+lisibles mais leur badge passe en `invalid`. Le service réutilisable
+`src/services/messageSignature.js` ne dépend ni de Vue, ni de l'i18n, ni des
+services Solid : il reçoit des adaptateurs `readPublicKey` / `publishPublicKey`.
+
 ## Installation
 
 1. Clonez le dépôt :
@@ -467,7 +507,8 @@ multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
 des amis `foaf:knows`, le matching compétences ↔ besoins, la modération de
 l'inbox, l'historique et la réindexation planifiée de l'index, le changement
 de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN/ES), le mode hors
-ligne (lecture en cache, rejeu et conflits) et le chat RAG.
+ligne (lecture en cache, rejeu et conflits), la signature des messages et le
+chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)

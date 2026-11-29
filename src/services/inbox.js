@@ -14,6 +14,15 @@ import {
   readFileInPod
 } from './solid'
 import { parseDocumentMarkdown } from './document'
+import { fetchWebIdProfile } from './profile'
+import { setPublicKeyInProfile } from './profileEdit'
+import { getMockProfile } from './profileMock'
+import {
+  createMessageProof,
+  proofFieldsFromMessage,
+  SIGNATURE_STATUS,
+  verifyMessageProof
+} from './messageSignature'
 import {
   isWebIdBlocked,
   isMessageTooLong,
@@ -44,6 +53,48 @@ const MOCK_MESSAGES = [
 
 function t (key, params = {}) {
   return i18n.global.t(`errors.${key}`, params)
+}
+
+/**
+ * Adaptateurs de clés publiques : lecture depuis le profil WebID (en lecture
+ * publique pour les autres Pods) et publication dans le profil de l'expéditeur.
+ */
+function signatureAdapters () {
+  return {
+    async readPublicKey (webId) {
+      try {
+        if (isMockMode()) {
+          const profile = getMockProfile()
+          return webId === profile.webId ? (profile.publicKeyJwk || null) : null
+        }
+        const profile = await fetchWebIdProfile(webId, {
+          public: true,
+          force: true,
+          cache: false
+        })
+        return profile?.publicKeyJwk || null
+      } catch {
+        return null
+      }
+    },
+    async publishPublicKey (webId, jwk) {
+      return setPublicKeyInProfile(webId, jwk)
+    }
+  }
+}
+
+const SIGNATURE_ERROR_KEYS = {
+  unavailable: 'signatureUnavailable',
+  publishUnavailable: 'signaturePublishUnavailable',
+  publishFailed: 'signaturePublishFailed',
+  keyMismatch: 'signatureKeyMismatch',
+  localKeyMissing: 'signatureLocalKeyMissing',
+  senderRequired: 'signatureSenderRequired'
+}
+
+function signatureFailure (error) {
+  const key = SIGNATURE_ERROR_KEYS[error?.code] || 'signatureFailed'
+  return new Error(t(key, { error: error?.message || String(error) }))
 }
 
 /**
@@ -103,7 +154,8 @@ export function buildInboxMessageMarkdown ({
   resourceTitle = '',
   threadId = '',
   inReplyTo = '',
-  date = new Date().toISOString()
+  date = new Date().toISOString(),
+  proof = null
 }) {
   const frontmatter = {
     type: 'Message',
@@ -118,6 +170,7 @@ export function buildInboxMessageMarkdown ({
   if (resourceTitle) frontmatter.resourceTitle = resourceTitle
   if (threadId) frontmatter.threadId = threadId
   if (inReplyTo) frontmatter.inReplyTo = inReplyTo
+  if (proof) frontmatter.proof = proof
 
   const yamlText = yaml.dump(frontmatter, {
     lineWidth: -1,
@@ -176,6 +229,29 @@ export async function sendInboxMessage ({
   const resolvedThreadId = threadId ||
     `thread-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
+  // Un message émis par l'application est signé : on ne l'envoie pas
+  // silencieusement sans preuve quand l'expéditeur est connu.
+  let proof = null
+  if (senderWebId) {
+    try {
+      proof = await createMessageProof({
+        type: 'Message',
+        from: senderWebId,
+        fromName: senderName,
+        to: recipientWebId,
+        date,
+        subject,
+        body,
+        resource: resourceUrl,
+        resourceTitle,
+        threadId: resolvedThreadId,
+        inReplyTo
+      }, senderWebId, signatureAdapters())
+    } catch (error) {
+      throw signatureFailure(error)
+    }
+  }
+
   const markdown = buildInboxMessageMarkdown({
     recipientWebId,
     subject,
@@ -186,7 +262,8 @@ export async function sendInboxMessage ({
     resourceTitle,
     threadId: resolvedThreadId,
     inReplyTo,
-    date
+    date,
+    proof
   })
 
   if (isMockMode()) {
@@ -202,7 +279,8 @@ export async function sendInboxMessage ({
       resourceUrl,
       resourceTitle,
       threadId: resolvedThreadId,
-      inReplyTo
+      inReplyTo,
+      proof
     })
     recordMessageSent()
     return url
@@ -258,7 +336,8 @@ export async function listInboxMessages () {
           resourceUrl: frontmatter.resource || '',
           resourceTitle: frontmatter.resourceTitle || '',
           threadId: frontmatter.threadId || item.url,
-          inReplyTo: frontmatter.inReplyTo || ''
+          inReplyTo: frontmatter.inReplyTo || '',
+          proof: frontmatter.proof || null
         }
       } catch (error) {
         console.warn(`Lecture du message ${item.url} impossible :`, error.message)
@@ -267,10 +346,28 @@ export async function listInboxMessages () {
     }))).filter(Boolean)
   }
 
-  return messages
+  const visible = messages
     .filter((message) => !isWebIdBlocked(message.from))
     .sort((a, b) => new Date(b.date) - new Date(a.date))
     .slice(0, MAX_INBOX_MESSAGES)
+
+  const { readPublicKey } = signatureAdapters()
+  return Promise.all(visible.map(async (message) => {
+    let signature
+    try {
+      signature = await verifyMessageProof(
+        proofFieldsFromMessage({
+          ...message,
+          resource: message.resourceUrl || ''
+        }),
+        message.proof,
+        { readPublicKey }
+      )
+    } catch (error) {
+      signature = { status: SIGNATURE_STATUS.UNAVAILABLE }
+    }
+    return { ...message, signature }
+  }))
 }
 
 export default {

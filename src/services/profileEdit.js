@@ -19,6 +19,7 @@ import {
   readSkillEntries,
   SCHEMA_NAME,
   SCHEMA_SKILLS,
+  SEC_PUBLIC_KEY_JWK,
   SKILL_PREDICATES,
   SOLID_PUBLIC_ID
 } from './profile'
@@ -384,10 +385,48 @@ export async function renameSkillInProfile (webId, oldName, newName) {
   return to
 }
 
+/**
+ * Publie la clé publique de signature des messages dans le profil WebID.
+ * La clé est stockée sous forme de JWK sérialisé ; les autres triplets du
+ * profil sont conservés.
+ *
+ * @param {string} webId
+ * @param {object} jwk JWK public (kty, crv, x, y).
+ * @returns {Promise<object>} clé publique publiée.
+ */
+export async function setPublicKeyInProfile (webId, jwk) {
+  if (!webId || !jwk?.x || !jwk?.y) {
+    throw new Error(t('signatureInvalidKey'))
+  }
+
+  const published = {
+    kty: jwk.kty || 'EC',
+    crv: jwk.crv || 'P-256',
+    x: jwk.x,
+    y: jwk.y
+  }
+  const serialized = JSON.stringify(published)
+
+  if (isMockMode()) {
+    updateMockProfile((profile) => ({ ...profile, publicKeyJwk: published }))
+    clearProfileCache()
+    return published
+  }
+
+  await updateProfile(webId, (dataset, thing) => {
+    return setThing(
+      dataset,
+      setStringNoLocale(thing, SEC_PUBLIC_KEY_JWK, serialized)
+    )
+  })
+  return published
+}
+
 export default {
   addFriendToProfile,
   removeFriendFromProfile,
   addSkillToProfile,
   renameSkillInProfile,
-  removeSkillFromProfile
+  removeSkillFromProfile,
+  setPublicKeyInProfile
 }

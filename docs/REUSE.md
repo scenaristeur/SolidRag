@@ -29,6 +29,7 @@ résultats.
 | Accès Pod | `src/services/solid.js` | `@inrupt/solid-client`, `@inrupt/solid-client-authn-browser`, `vue-i18n`, `offline.js` | Navigateur, `window`, `sessionStorage` |
 | Comptes Solid | `src/services/accounts.js` | `localStorage` | Liste des WebID et compte actif, sans toucher aux besoins personnels |
 | Mode hors ligne | `src/services/offline.js` | `localStorage`, `navigator` | Aucune dépendance Vue/i18n/solid : le rejeu reçoit un `executor` |
+| Signature des messages | `src/services/messageSignature.js` | Web Crypto, `localStorage` | Aucune dépendance Vue/i18n/solid : les clés publiques sont injectées |
 | Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
 | Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
 | Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
@@ -358,6 +359,58 @@ Règles à conserver :
 - adapter `getStorage()` / `navigator.onLine` si l'hôte n'utilise pas le
   navigateur ; fournir un `executor` reconnecté au Pod de l'hôte pour le rejeu.
 
+### 3.11 Réutiliser la signature des messages
+
+```js
+import {
+  createMessageProof,
+  verifyMessageProof,
+  proofFieldsFromMessage,
+  SIGNATURE_STATUS
+} from './services/messageSignature'
+
+const keys = {
+  readPublicKey: async (webId) => lireJwkDansLeProfil(webId),
+  publishPublicKey: async (webId, jwk) => ecrireJwkDansLeProfil(webId, jwk)
+}
+
+const fields = {
+  type: 'Message',
+  from: webIdExpediteur,
+  fromName: 'Alice',
+  to: webIdDestinataire,
+  date: new Date().toISOString(),
+  subject: 'Objet',
+  body: 'Bonjour',
+  resource: 'https://example.org/note.md',
+  resourceTitle: 'Ma note',
+  threadId: '',
+  inReplyTo: ''
+}
+
+const proof = await createMessageProof(fields, webIdExpediteur, keys)
+// À sérialiser dans le frontmatter Markdown du message.
+const result = await verifyMessageProof(fields, proof, keys)
+// result.status ∈ SIGNATURE_STATUS
+```
+
+Règles à conserver :
+
+- ne jamais publier la clé privée : elle reste dans `localStorage` sous
+  `solid-message-signing-key-v1`, isolée par WebID ;
+- publier la clé publique JWK dans le profil avec
+  `https://w3id.org/security#publicKeyJwk`, en lecture publique côté
+  vérification ;
+- signer la charge canonique produite par `proofFieldsFromMessage()` : tout
+  champ modifié (y compris `resource`) doit invalider la preuve ;
+- refuser l'envoi si la clé publiée ne correspond pas à la clé locale, plutôt
+  que d'envoyer un message non signé silencieusement ;
+- ne jamais présenter `unsigned`, `invalid`, `unknownKey` ou `unavailable`
+  comme vérifié ; une rotation de clé invalide les preuves antérieures ;
+- fournir des adaptateurs de clés adaptés à l'hôte (profil Solid, registre ou
+  service externe) : le service lui-même reste sans Vue, sans i18n et sans
+  dépendance aux autres services.
+
 ## 4. Points d’extension
 
 | Besoin | Où intervenir |
@@ -390,6 +443,9 @@ Règles à conserver :
 - [ ] Laisser la réindexation planifiée désactivée par défaut (opt-in explicite).
 - [ ] Laisser le mode hors ligne désactivé par défaut, isoler cache et file par
       WebID et ne jamais résoudre les conflits automatiquement.
+- [ ] Ne jamais publier la clé privée de signature ; garder les clés isolées par
+      WebID et refuser un envoi dont la clé publiée ne correspond pas à la
+      clé locale.
 - [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
       parseur compatible.
 - [ ] Adapter les sélecteurs de tests si l’UI change (`entry-row`, `entry-item`,
@@ -409,6 +465,8 @@ Règles à conserver :
 - Ne pas activer le mode hors ligne par défaut, ni mettre en cache les lectures
   publiques d'un autre Pod, ni écraser une version distante modifiée sans
   accord explicite de l'utilisateur.
+- Ne pas présenter un message non signé, invalide ou sans clé comme vérifié, ni
+  envoyer un message sans preuve quand l'expéditeur est connu.
 - Ne pas supprimer automatiquement les doublons détectés par l’analyse de
   cohérence.
 - Ne pas perdre le `fileName` Albert lors d’un renommage : prévoir une

@@ -4,6 +4,7 @@ import {
   clearModerationData,
   MAX_MESSAGE_LENGTH
 } from './inboxModeration'
+import { SIGNATURE_STATUS } from './messageSignature'
 
 let getInboxUrl
 let listInboxMessages
@@ -61,6 +62,29 @@ describe('inbox Solid (mode mock)', () => {
       body: 'Bonjour, ton projet Madmax2308 m’intéresse.',
       fromName: 'alice'
     })
+  })
+
+  it('vérifie la signature d’un message envoyé avec une ressource liée', async () => {
+    await sendInboxMessage({
+      recipientWebId: 'https://spoggy32.solidcommunity.net/profile/card#me',
+      subject: 'Collaboration signée',
+      body: 'Parlons de cette ressource.',
+      senderWebId: 'https://alice.example.com/profile/card#me',
+      senderName: 'alice',
+      resourceUrl: 'https://spoggy32.solidcommunity.net/public/film.md',
+      resourceTitle: 'Projet de film'
+    })
+
+    const messages = await listInboxMessages()
+    const sent = messages.find((message) => message.subject === 'Collaboration signée')
+    expect(sent).toBeTruthy()
+    expect(sent.signature).toEqual({ status: SIGNATURE_STATUS.VERIFIED })
+  })
+
+  it('marque le message de bienvenue comme non signé', async () => {
+    const messages = await listInboxMessages()
+    const welcome = messages.find((message) => message.subject === 'Bienvenue sur le réseau')
+    expect(welcome.signature).toEqual({ status: SIGNATURE_STATUS.UNSIGNED })
   })
 
   it('refuse un message vide', async () => {

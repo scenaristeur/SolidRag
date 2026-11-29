@@ -14,6 +14,18 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 - [x] Réponse du chat dans la langue de la question.
 - [x] Tests E2E des vues principales en anglais.
 
+### Signature LD des messages
+- [x] Service réutilisable `src/services/messageSignature.js` (ECDSA P-256 /
+      ES256, preuve `JsonWebSignature2020` dans le frontmatter Markdown).
+- [x] Clé privée conservée dans `localStorage` par WebID, clé publique JWK
+      publiée dans le profil (`security#publicKeyJwk`) et lue en publique.
+- [x] Signature automatique à l'envoi avec `senderWebId` ; échec explicite
+      plutôt qu'un envoi silencieusement non signé.
+- [x] Badge d'authenticité dans l'inbox : `verified`, `unsigned`, `invalid`,
+      `unknownKey`, `unavailable` (FR/EN/ES).
+- [x] Tests unitaires de la preuve, des rotations et des statuts, et tests E2E
+      du badge vérifié, non signé, à clé absente et à clé remplacée.
+
 ### Matching besoins ↔ compétences
 - [x] Scoring pur et réutilisable dans `src/services/matching.js` (aucun i18n, réseau ou store).
 - [x] Amis pertinents affichés dans la page **Découverte** avec contact direct.
@@ -198,10 +210,12 @@ fournir un manifest localisé.
 défaut : il n'est utile que si un usage mobile confirmé le justifie. Les
 conflits sont signalés, jamais résolus automatiquement.
 
-#### 8. Signature LD / authenticité des messages
-- [ ] Vérifier cryptographiquement l'expéditeur d'un message.
-**Faisabilité : moyenne. Complexité : élevée.** Utile surtout si le réseau
-s'ouvre à des inconnus.
+#### 8. Signature LD / authenticité des messages — terminé
+- [x] Vérifier cryptographiquement l'expéditeur d'un message.
+- [x] Publier la clé publique dans le profil WebID et détecter les rotations.
+- [x] Afficher un statut d'authenticité explicite (jamais « vérifié » par défaut).
+**Faisabilité : moyenne. Complexité : élevée.** La vérification reste
+indépendante de l'interface et des services Solid pour être réutilisable.
 
 ### Hors périmètre
 
@@ -217,9 +231,9 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
   des non-lus reste local.
 - **Pas de temps réel garanti** : le polling est utilisé par défaut ; SSE dépend
   du support du serveur Solid.
-- **Identité** : l'expéditeur est déclaré dans le message, mais l'authenticité
-  repose sur la signature/les ACL du Pod. Une vérification cryptographique
-  (signature LD) serait une évolution P3.
+- **Identité** : l'expéditeur est déclaré dans le message et authentifié par
+  une signature ES256 vérifiée avec la clé publique de son profil. Les messages
+  non signés, invalides ou dont la clé est absente sont signalés comme tels.
 - **Anti-spam** : l'application fournit un filtre local (blocage, signalement,
   limites d'envoi) ; un vrai anti-spam reste à traiter côté Pod (rate limiting,
   listes de blocage) ou via un service de modération.
@@ -231,9 +245,8 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
-2. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
+1. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
 
 Le P1 (matching, historique et réindexation planifiée), la modération légère,
-le multi-Pod du P2, l'ajout de l'espagnol et le mode hors ligne opt-in sont
-terminés et couverts par des tests unitaires et E2E.
+le multi-Pod du P2, l'ajout de l'espagnol, le mode hors ligne opt-in et la
+signature LD sont terminés et couverts par des tests unitaires et E2E.

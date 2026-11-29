@@ -31,7 +31,7 @@ CORS, limitation de débit et en-têtes de sécurité.
 |---|---|---|---|
 | Présentation | `src/views/`, `src/components/`, `src/App.vue`, `src/router.js` | Écrans, formulaires, navigateur de Pod, chat, visualiseur, SPA et PWA | Partiellement : à remplacer selon l’UI cible |
 | État applicatif | `src/store/index.js` | Session, besoins, besoin actif, découverte, cache métier | Facilement remplaçable par Pinia ou un store hôte |
-| Services métier | `src/services/` | Solid, Albert, profil, amis, inbox, index, cohérence, recherche | Oui : c’est la couche la plus réutilisable |
+| Services métier | `src/services/` | Solid, Albert, profil, amis, inbox, signature, index, cohérence, recherche | Oui : c’est la couche la plus réutilisable |
 | Utilitaires | `src/utils/` | Markdown, sources du chat, langue, thème, erreurs, WebID | Oui, la plupart sont des fonctions pures |
 | Internationalisation | `src/i18n/` | Messages FR/EN/ES, configuration `vue-i18n` | Oui, extensible |
 | Backend | `server/` | Proxy Albert sécurisé, re-ranking, filtre de pertinence | Oui, indépendant du front |
@@ -111,6 +111,31 @@ un autre Pod et pour éviter les préflights CORS inutiles.
   signalement d'un message, limite de taille et limite d'envoi par fenêtre.
 - `listInboxMessages()` applique le blocage avant le tri et le badge non-lu : la
   vue et la navigation restent cohérentes. Aucun message n'est supprimé du Pod.
+
+#### Signature et authenticité des messages
+
+1. `sendInboxMessage()` construit un message signé dès que `senderWebId` est
+   fourni. `createMessageProof()` (dans `messageSignature.js`) calcule une
+   charge JSON canonique avec `proofFieldsFromMessage()` et la signe en ECDSA
+   P-256 (ES256) via Web Crypto. La preuve est ajoutée au frontmatter sous
+   `proof` (`type: JsonWebSignature2020`, `algorithm: ES256`,
+   `proofPurpose: assertionMethod`, `verificationMethod: <WebID>`).
+2. La paire de clés est générée une seule fois par WebID et stockée dans
+   `localStorage` (`solid-message-signing-key-v1`). La clé publique JWK est
+   publiée dans le profil par `setPublicKeyInProfile()` sous
+   `https://w3id.org/security#publicKeyJwk` ; la clé privée n'est jamais
+   publiée.
+3. `ensureSigningIdentity()` refuse d'écrire si une clé publique différente est
+   déjà publiée (rotation ou autre appareil) : l'envoi échoue avec une erreur
+   localisée au lieu d'envoyer un message non signé.
+4. `listInboxMessages()` vérifie chaque preuve avec la clé publique lue dans le
+   profil de l'expéditeur (lecture publique, sans session). Le champ `resource`
+   du message signé est remappé depuis `resourceUrl` avant vérification.
+5. Cinq statuts sont possibles : `verified`, `unsigned`, `invalid`,
+   `unknownKey`, `unavailable`. Un message sans preuve n'est jamais présenté
+   comme vérifié ; une rotation de clé invalide les signatures précédentes.
+6. `messageSignature.js` ne dépend ni de Vue, ni de l'i18n, ni des services
+   Solid : `readPublicKey` et `publishPublicKey` sont injectés par `inbox.js`.
 
 ### 3.5 CRUD du profil WebID
 
@@ -276,9 +301,24 @@ subject: À propos de votre document
 resource: https://alice.example.com/public/note.md
 resourceTitle: Ma note
 threadId: thread-...
+inReplyTo: ''
+proof:                       # absent pour un message non signé
+  type: JsonWebSignature2020
+  algorithm: ES256
+  created: 2026-01-02T10:00:00.000Z
+  verificationMethod: https://alice.example.com/profile/card#me
+  proofPurpose: assertionMethod
+  signatureValue: <base64url>
 ---
 
 Bonjour...
+```
+
+Le profil WebID publie la clé publique correspondante :
+
+```turtle
+<#me> <https://w3id.org/security#publicKeyJwk>
+  "{\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"...\",\"y\":\"...\"}" .
 ```
 
 ### Recherche Albert
@@ -377,3 +417,7 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 - Le mode hors ligne est opt-in et local au navigateur : en cas de conflit de
   version, l'utilisateur doit arbitrer explicitement. Le cache ne contient que
   les ressources déjà consultées et expire après 7 jours.
+- La signature des messages protège l'intégrité du contenu, pas la confidentialité
+  ni l'autorisation d'écrire dans l'inbox (WAC/ACP). Une clé privée stockée dans
+  un navigateur compromis peut être utilisée par un tiers ; la rotation de clé
+  invalide les preuves antérieures.

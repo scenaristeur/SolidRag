@@ -3,7 +3,8 @@ import {
   clearProfileCache,
   fetchWebIdDisplayName,
   fetchWebIdProfile,
-  FOAF_KNOWS
+  FOAF_KNOWS,
+  SEC_PUBLIC_KEY_JWK
 } from './profile'
 
 const mocks = vi.hoisted(() => ({
@@ -204,6 +205,17 @@ describe('profils WebID', () => {
     expect(mocks.getSolidDataset).toHaveBeenCalledTimes(2)
   })
 
+  it('ne met pas en cache une lecture publique sans mise en cache', async () => {
+    const webId = 'https://alice.example.com/profile/card#me'
+    mocks.getStringNoLocale.mockReturnValue('Alice')
+
+    await fetchWebIdProfile(webId, { public: true, force: true, cache: false })
+
+    mocks.getStringNoLocale.mockReturnValue('Bob')
+    const profile = await fetchWebIdProfile(webId)
+    expect(profile.name).toBe('Bob')
+  })
+
   it('renvoie un profil vide quand le sujet est introuvable', async () => {
     mocks.getThing.mockReturnValue(null)
 
@@ -217,7 +229,33 @@ describe('profils WebID', () => {
       storage: '',
       knows: [],
       skills: [],
+      publicKeyJwk: null,
       skillEntries: []
     })
+  })
+
+  it('lit la clé publique JWK déclarée dans le profil', async () => {
+    const jwk = { kty: 'EC', crv: 'P-256', x: 'abc', y: 'def' }
+    mocks.getStringNoLocale.mockImplementation((thing, predicate) =>
+      predicate === SEC_PUBLIC_KEY_JWK ? JSON.stringify(jwk) : ''
+    )
+
+    const profile = await fetchWebIdProfile(
+      'https://alice.example.com/profile/card#me'
+    )
+
+    expect(profile.publicKeyJwk).toEqual(jwk)
+  })
+
+  it('ignore une clé publique JWK mal formée', async () => {
+    mocks.getStringNoLocale.mockImplementation((thing, predicate) =>
+      predicate === SEC_PUBLIC_KEY_JWK ? '{ invalide' : ''
+    )
+
+    const profile = await fetchWebIdProfile(
+      'https://alice.example.com/profile/card#me'
+    )
+
+    expect(profile.publicKeyJwk).toBeNull()
   })
 })

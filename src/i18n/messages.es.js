@@ -83,7 +83,15 @@ export const es = {
     unknown: 'Se ha producido un error inesperado.',
     offlineUnavailable: 'Recurso no disponible sin conexión: no está en la caché local.',
     offlineBlobTooLarge: 'Este archivo es demasiado grande para ponerlo en cola sin conexión.',
-    offlineUnknownWrite: 'Tipo de escritura sin conexión desconocido.'
+    offlineUnknownWrite: 'Tipo de escritura sin conexión desconocido.',
+    signatureUnavailable: 'No se puede firmar: Web Crypto no está disponible ({error}).',
+    signaturePublishUnavailable: 'No se puede firmar: no se puede publicar la clave pública.',
+    signaturePublishFailed: 'No se pudo publicar la clave pública: {error}',
+    signatureKeyMismatch: 'La clave publicada en tu perfil no coincide con la clave local: {error}',
+    signatureLocalKeyMissing: 'La clave privada de tu perfil no está disponible en este dispositivo: {error}',
+    signatureSenderRequired: 'Se necesita un WebID del remitente para firmar el mensaje: {error}',
+    signatureFailed: 'No se pudo firmar el mensaje: {error}',
+    signatureInvalidKey: 'Clave pública no válida.'
   },
   home: {
     title: 'Bienvenido a Solid-Albert Bridge',
@@ -571,7 +579,14 @@ export const es = {
     blockedNotice: 'Remitente bloqueado localmente.',
     unblock: 'Desbloquear',
     unblockedNotice: 'Remitente desbloqueado.',
-    blockedTitle: 'Remitentes bloqueados'
+    blockedTitle: 'Remitentes bloqueados',
+    signature: {
+      verified: '✓ Remitente verificado',
+      unsigned: 'Sin firmar',
+      invalid: '⚠ Firma no válida',
+      unknownKey: '⚠ No se encontró la clave de verificación',
+      unavailable: 'Verificación no disponible'
+    }
   },
   index: {
     title: 'Estado del índice Albert',

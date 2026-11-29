@@ -87,7 +87,15 @@ export const messages = {
       unknown: 'Une erreur inattendue est survenue.',
       offlineUnavailable: 'Ressource indisponible hors ligne : elle n\'est pas dans le cache local.',
       offlineBlobTooLarge: 'Ce fichier est trop volumineux pour être mis en attente hors ligne.',
-      offlineUnknownWrite: 'Type d\'écriture hors ligne inconnu.'
+      offlineUnknownWrite: 'Type d\'écriture hors ligne inconnu.',
+      signatureUnavailable: 'Signature impossible : Web Crypto est indisponible ({error}).',
+      signaturePublishUnavailable: 'Signature impossible : la clé publique ne peut pas être publiée.',
+      signaturePublishFailed: 'Publication de la clé publique impossible : {error}',
+      signatureKeyMismatch: 'La clé publiée dans votre profil ne correspond pas à la clé locale : {error}',
+      signatureLocalKeyMissing: 'La clé privée de votre profil est indisponible sur cet appareil : {error}',
+      signatureSenderRequired: 'Un WebID expéditeur est requis pour signer le message : {error}',
+      signatureFailed: 'Signature du message impossible : {error}',
+      signatureInvalidKey: 'Clé publique invalide.'
     },
     home: {
       title: 'Bienvenue sur Solid-Albert Bridge',
@@ -575,7 +583,14 @@ export const messages = {
       blockedNotice: 'Expéditeur bloqué localement.',
       unblock: 'Débloquer',
       unblockedNotice: 'Expéditeur débloqué.',
-      blockedTitle: 'Expéditeurs bloqués'
+      blockedTitle: 'Expéditeurs bloqués',
+      signature: {
+        verified: '✓ Expéditeur vérifié',
+        unsigned: 'Non signé',
+        invalid: '⚠ Signature invalide',
+        unknownKey: '⚠ Clé de vérification introuvable',
+        unavailable: 'Vérification indisponible'
+      }
     },
     index: {
       title: 'État de l’index Albert',
@@ -813,7 +828,15 @@ export const messages = {
       unknown: 'An unexpected error occurred.',
       offlineUnavailable: 'Resource unavailable offline: it is not in the local cache.',
       offlineBlobTooLarge: 'This file is too large to be queued offline.',
-      offlineUnknownWrite: 'Unknown offline write type.'
+      offlineUnknownWrite: 'Unknown offline write type.',
+      signatureUnavailable: 'Cannot sign: Web Crypto is unavailable ({error}).',
+      signaturePublishUnavailable: 'Cannot sign: the public key cannot be published.',
+      signaturePublishFailed: 'Could not publish the public key: {error}',
+      signatureKeyMismatch: 'The key published in your profile does not match the local key: {error}',
+      signatureLocalKeyMissing: 'The private key for your profile is unavailable on this device: {error}',
+      signatureSenderRequired: 'A sender WebID is required to sign the message: {error}',
+      signatureFailed: 'Could not sign the message: {error}',
+      signatureInvalidKey: 'Invalid public key.'
     },
     home: {
       title: 'Welcome to Solid-Albert Bridge',
@@ -1301,7 +1324,14 @@ export const messages = {
       blockedNotice: 'Sender blocked locally.',
       unblock: 'Unblock',
       unblockedNotice: 'Sender unblocked.',
-      blockedTitle: 'Blocked senders'
+      blockedTitle: 'Blocked senders',
+      signature: {
+        verified: '✓ Sender verified',
+        unsigned: 'Unsigned',
+        invalid: '⚠ Invalid signature',
+        unknownKey: '⚠ Verification key not found',
+        unavailable: 'Verification unavailable'
+      }
     },
     index: {
       title: 'Albert index status',
