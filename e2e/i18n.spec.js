@@ -45,6 +45,8 @@ test.describe('Interface anglaise', () => {
     await signIn(page)
 
     await expect(page.getByText(`Signed in as: ${MOCK_WEB_ID}`)).toBeVisible()
+    await expect(page.getByLabel('Solid account')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Switch account' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'New' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Refresh containers' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible()
@@ -55,6 +57,19 @@ test.describe('Interface anglaise', () => {
     await expect(menu).toBeVisible()
     await expect(menu.getByRole('button', { name: 'Create a new document' })).toBeVisible()
     await menu.getByRole('button', { name: 'Cancel' }).click()
+  })
+
+  test('affiche la comparaison multi-Pod en anglais', async ({ page }) => {
+    await switchToEnglish(page)
+    await signIn(page)
+    await page.goto('/coherence')
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Pod coherence' })).toBeVisible()
+    await expect(page.getByLabel('Compare multiple Pods')).toBeVisible()
+
+    await page.getByLabel('Compare multiple Pods').check()
+    await expect(page.getByRole('button', { name: 'Analyze Pods' })).toBeVisible()
+    await expect(page.locator('.account-option')).toHaveCount(2)
   })
 
   test('affiche le chat en anglais', async ({ page }) => {

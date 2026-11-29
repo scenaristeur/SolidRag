@@ -11,8 +11,36 @@
         :disabled="loading"
         @click="analyze"
       >
-        {{ loading ? $t('coherence.analyzing') : $t('coherence.analyze') }}
+        {{ analyzeLabel }}
       </button>
+    </div>
+
+    <div class="comparison-controls">
+      <label class="compare-toggle">
+        <input v-model="comparePods" type="checkbox" />
+        {{ $t('coherence.comparePods') }}
+      </label>
+      <p class="hint">{{ $t('coherence.compareHint') }}</p>
+      <div v-if="comparePods" class="account-options">
+        <label
+          v-for="account in comparisonCandidates"
+          :key="account.webId"
+          class="account-option"
+        >
+          <input
+            v-model="selectedComparisonWebIds"
+            type="checkbox"
+            :value="account.webId"
+          />
+          <span>
+            <strong>{{ account.name || account.webId }}</strong>
+            <code>{{ account.webId }}</code>
+          </span>
+        </label>
+        <p v-if="comparisonCandidates.length === 0" class="hint">
+          {{ $t('coherence.noAccounts') }}
+        </p>
+      </div>
     </div>
 
     <div v-if="!isLoggedIn" class="login-notice">
@@ -77,6 +105,9 @@
                 <div class="file-info">
                   <strong>{{ file.title || file.name }}</strong>
                   <span class="file-path">{{ file.name }} — {{ file.containerUrl }}</span>
+                  <p v-if="file.sourceName" class="source-pod">
+                    {{ $t('coherence.sourcePod', { name: file.sourceName }) }}
+                  </p>
                   <p v-if="file.snippet" class="snippet">{{ file.snippet }}</p>
                 </div>
                 <button
@@ -113,8 +144,10 @@
 
 <script>
 import { mapGetters } from 'vuex'
-import { analyzePod } from '../services/coherence'
-import { readFileInPod } from '../services/solid'
+import { analyzeAccounts, analyzePod } from '../services/coherence'
+import { isMockMode, MOCK_ACCOUNTS, readFileInPod } from '../services/solid'
+import { getSavedAccounts } from '../services/accounts'
+import { buildAccountCandidates, resolveComparisonAccounts } from '../services/multiPod'
 import { parseDocumentMarkdown } from '../services/document'
 import { getUserFacingError } from '../utils/errors'
 import DocumentViewer from '../components/DocumentViewer.vue'
@@ -129,6 +162,8 @@ export default {
       analysis: null,
       loading: false,
       error: '',
+      comparePods: false,
+      selectedComparisonWebIds: [],
       progressCurrent: 0,
       progressTotal: 0,
       viewer: {
@@ -142,7 +177,21 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['isLoggedIn']),
+    ...mapGetters(['isLoggedIn', 'user', 'friends']),
+    analyzeLabel () {
+      if (this.loading) return this.$t('coherence.analyzing')
+      return this.comparePods
+        ? this.$t('coherence.analyzePods')
+        : this.$t('coherence.analyze')
+    },
+    comparisonCandidates () {
+      return buildAccountCandidates({
+        currentWebId: this.user?.webId || '',
+        fixedAccounts: isMockMode() ? MOCK_ACCOUNTS : [],
+        savedAccounts: getSavedAccounts(),
+        friends: this.friends || []
+      })
+    },
     counts () {
       return this.analysis?.counts || {
         files: 0,
@@ -156,9 +205,38 @@ export default {
       return Math.round((this.progressCurrent / this.progressTotal) * 100)
     }
   },
+  watch: {
+    comparePods () {
+      this.analysis = null
+      this.error = ''
+      this.syncComparisonSelection()
+    },
+    'user.webId' () {
+      this.syncComparisonSelection()
+    },
+    friends () {
+      this.syncComparisonSelection()
+    }
+  },
+  mounted () {
+    this.syncComparisonSelection()
+  },
   methods: {
     friendlyError (error) {
       return getUserFacingError(error, this.$t)
+    },
+    syncComparisonSelection () {
+      const candidates = this.comparisonCandidates
+      const valid = new Set(candidates.map((account) => account.webId))
+
+      if (this.selectedComparisonWebIds.length === 0) {
+        this.selectedComparisonWebIds = [...valid]
+        return
+      }
+
+      this.selectedComparisonWebIds = this.selectedComparisonWebIds.filter(
+        (webId) => valid.has(webId)
+      )
     },
     async analyze () {
       this.loading = true
@@ -167,12 +245,27 @@ export default {
       this.progressTotal = 0
 
       try {
-        this.analysis = await analyzePod({
-          onProgress: ({ current, total }) => {
-            this.progressCurrent = current
-            this.progressTotal = total
-          }
-        })
+        const onProgress = ({ current, total }) => {
+          this.progressCurrent = current
+          this.progressTotal = total
+        }
+
+        if (!this.comparePods) {
+          this.analysis = await analyzePod({ onProgress })
+          return
+        }
+
+        const selected = new Set(this.selectedComparisonWebIds)
+        const candidates = this.comparisonCandidates.filter(
+          (account) => selected.has(account.webId)
+        )
+        const accounts = await resolveComparisonAccounts(candidates)
+
+        if (accounts.length === 0) {
+          throw new Error(this.$t('coherence.noAccounts'))
+        }
+
+        this.analysis = await analyzeAccounts({ accounts, onProgress })
       } catch (error) {
         console.error('Analyse de cohérence impossible :', error)
         this.error = this.$t('coherence.loadError', {
@@ -193,7 +286,9 @@ export default {
       }
 
       try {
-        const content = await readFileInPod(file.url)
+        const content = file.publicRead
+          ? await readFileInPod(file.url, { public: true })
+          : await readFileInPod(file.url)
         const { frontmatter, body } = parseDocumentMarkdown(content)
         this.viewer = {
           open: true,
@@ -255,6 +350,50 @@ export default {
 
 .coherence-header h2 {
   margin: 0 0 0.25rem;
+}
+
+.comparison-controls {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  background: #f8f9fa;
+}
+
+.comparison-controls .hint {
+  margin: 0.35rem 0 0;
+}
+
+.compare-toggle,
+.account-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.account-options {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.account-option span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-option code {
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
+.source-pod {
+  margin: 0.25rem 0;
+  font-size: 0.8rem;
+  color: #1976D2;
+  font-weight: 600;
 }
 
 .login-notice {
@@ -464,6 +603,7 @@ export default {
 
 [data-theme="dark"] .summary-card,
 [data-theme="dark"] .coherence-card,
+[data-theme="dark"] .comparison-controls,
 [data-theme="dark"] .file-pair li {
   background: #1e1e1e;
   border-color: #3a3a3a;
@@ -472,8 +612,13 @@ export default {
 
 [data-theme="dark"] .summary-card span,
 [data-theme="dark"] .file-path,
-[data-theme="dark"] .snippet {
+[data-theme="dark"] .snippet,
+[data-theme="dark"] .account-option code {
   color: #a8a8a8;
+}
+
+[data-theme="dark"] .source-pod {
+  color: #90caf9;
 }
 
 [data-theme="dark"] .progress-track {

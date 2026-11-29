@@ -12,6 +12,12 @@ import {
   createContainerAt
 } from '@inrupt/solid-client'
 import { Session } from '@inrupt/solid-client-authn-browser'
+import {
+  getActiveAccountWebId,
+  normalizeWebId,
+  rememberAccount,
+  setActiveAccountWebId
+} from './accounts'
 import i18n from '../i18n'
 
 /**
@@ -41,7 +47,14 @@ const IS_MOCK = import.meta.env.VITE_SOLID_MOCK === '1'
 
 // Données simulées (Pod factice)
 const MOCK_WEB_ID = 'https://alice.example.com/profile/card#me'
+const MOCK_BOB_WEB_ID = 'https://bob.example.com/profile/card#me'
 const MOCK_POD_ROOT = 'https://alice.example.com/'
+
+/** Comptes simulés proposés dans le sélecteur du Pod. */
+export const MOCK_ACCOUNTS = [
+  { webId: MOCK_WEB_ID, name: 'Alice' },
+  { webId: MOCK_BOB_WEB_ID, name: 'Bob Martin' }
+]
 const MOCK_STORAGE = [
   { url: 'https://alice.example.com/documents/', name: 'Documents', isContainer: true },
   { url: 'https://alice.example.com/notes/', name: 'Notes', isContainer: true },
@@ -143,6 +156,13 @@ const MOCK_FILES = {
     }
   ],
   'https://alice.example.com/': [],
+  'https://bob.example.com/': [
+    {
+      url: 'https://bob.example.com/public/',
+      name: 'Public',
+      isContainer: true
+    }
+  ],
   'https://bob.example.com/public/': [
     {
       url: 'https://bob.example.com/public/needs.md',
@@ -266,10 +286,21 @@ function hasMockSession () {
   }
 }
 
+/**
+ * Reprend le dernier compte simulé utilisé. Le WebID par défaut reste Alice
+ * pour ne pas casser les tests et les nouveaux utilisateurs.
+ */
+function initialMockWebId () {
+  const stored = getActiveAccountWebId()
+  return MOCK_ACCOUNTS.some((account) => account.webId === stored)
+    ? stored
+    : MOCK_WEB_ID
+}
+
 /** État simulé de connexion (mode mock uniquement). */
 const mockState = {
   loggedIn: hasMockSession(),
-  webId: MOCK_WEB_ID
+  webId: initialMockWebId()
 }
 
 /**
@@ -349,8 +380,13 @@ export async function loginToPod (webId, redirectUrl, clientName = 'Solid-Albert
   // toujours MOCK_WEB_ID pour rester cohérent avec les données simulées et
   // les tests E2E.
   if (IS_MOCK) {
+    // Le login « normal » continue à forcer Alice : les tests E2E existants
+    // saisissent un WebID qui doit rester ignoré. Le changement de compte passe
+    // exclusivement par switchSolidAccount().
     mockState.loggedIn = true
     mockState.webId = MOCK_WEB_ID
+    rememberAccount(MOCK_ACCOUNTS[0])
+    setActiveAccountWebId(MOCK_WEB_ID)
     try {
       sessionStorage.setItem(MOCK_SESSION_KEY, '1')
     } catch {
@@ -370,6 +406,58 @@ export async function loginToPod (webId, redirectUrl, clientName = 'Solid-Albert
 }
 
 /**
+ * Change de compte Solid sans toucher aux besoins personnels locaux.
+ *
+ * En mode réel, un WebID différent implique une nouvelle authentification OIDC
+ * (et donc une redirection). En mode mock, seuls les comptes simulés connus
+ * peuvent être sélectionnés ; cette fonction n'est jamais appelée par le
+ * formulaire de connexion normal.
+ *
+ * @param {string} webId WebID du compte cible.
+ * @param {{ name?: string, redirectUrl?: string, clientName?: string }} [options]
+ * @returns {Promise<object>} Informations de session après changement.
+ */
+export async function switchSolidAccount (webId, options = {}) {
+  const normalized = normalizeWebId(webId)
+  if (!normalized) {
+    throw new Error(t('accountInvalid'))
+  }
+
+  const {
+    name = '',
+    redirectUrl = window.location.origin,
+    clientName = 'Solid-Albert Bridge'
+  } = options
+
+  if (IS_MOCK) {
+    const account = MOCK_ACCOUNTS.find((entry) => entry.webId === normalized)
+    if (!account) {
+      throw new Error(t('accountUnavailable'))
+    }
+
+    mockState.loggedIn = true
+    mockState.webId = account.webId
+    rememberAccount(account)
+    setActiveAccountWebId(account.webId)
+    try {
+      sessionStorage.setItem(MOCK_SESSION_KEY, '1')
+    } catch {
+      // sessionStorage indisponible : la session reste en mémoire.
+    }
+    return getSessionInfo()
+  }
+
+  const currentWebId = getSessionInfo().webId
+  if (currentWebId && normalizeWebId(currentWebId) !== normalized) {
+    await session.logout()
+  }
+
+  rememberAccount({ webId: normalized, name })
+  setActiveAccountWebId(normalized)
+  return loginToPod(normalized, redirectUrl, clientName)
+}
+
+/**
  * Appelle handleIncomingRedirect (à faire sur la page de retour OIDC).
  * @param {string} url - URL courante (window.location.href par défaut).
  */
@@ -378,6 +466,10 @@ export async function handleRedirect (url = window.location.href) {
     return getSessionInfo()
   }
   await session.handleIncomingRedirect(url)
+  if (session.info.webId) {
+    rememberAccount({ webId: session.info.webId })
+    setActiveAccountWebId(session.info.webId)
+  }
   return session.info
 }
 
@@ -387,9 +479,16 @@ export async function handleRedirect (url = window.location.href) {
  */
 export async function restorePreviousSession () {
   if (IS_MOCK) {
+    if (hasMockSession()) {
+      mockState.webId = initialMockWebId()
+    }
     return getSessionInfo()
   }
   await session.handleIncomingRedirect({ restorePreviousSession: true })
+  if (session.info.webId) {
+    rememberAccount({ webId: session.info.webId })
+    setActiveAccountWebId(session.info.webId)
+  }
   return session.info
 }
 
@@ -418,7 +517,11 @@ export async function getPodRoot () {
     if (!mockState.loggedIn) {
       throw new Error(t('noWebId'))
     }
-    return MOCK_POD_ROOT
+    try {
+      return `${new URL(mockState.webId).origin}/`
+    } catch {
+      return MOCK_POD_ROOT
+    }
   }
   const webId = session.info.webId
   if (!webId) {

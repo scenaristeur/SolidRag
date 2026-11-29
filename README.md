@@ -92,11 +92,15 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 ### 6. Personnalisation
 - Interface bilingue FR/EN avec sélecteur de langue persistant
 - Mode clair / sombre avec préférence système et mémorisation
+- Sélecteur de compte Solid pour changer de Pod sans effacer les besoins personnels
+- Comptes connus mémorisés localement ; changement de WebID avec nouvelle authentification OIDC si nécessaire
 - Sélection de la collection Albert depuis le chat (résolution automatique ou saisie de l'ID)
 
 ### 7. Cohérence du Pod
 - Page **Cohérence** : analyse des ressources texte du Pod
 - Détection des doublons exacts, contenus proches et noms identiques
+- Comparaison optionnelle des dossiers publics de plusieurs Pods (comptes
+  enregistrés, compte courant, amis `foaf:knows`), avec provenance affichée
 - Suggestions de fusion, renommage, déplacement ou archivage
 - Aucune action automatique : l'utilisateur garde le contrôle
 - Aperçu du contenu de chaque ressource signalée
@@ -134,8 +138,9 @@ src/
 ├── components/          # Composants réutilisables (toasts, dialogues, visualiseur…)
 ├── i18n/                # Messages FR/EN et configuration vue-i18n
 ├── services/
+│   ├── accounts.js      # Comptes Solid enregistrés et compte actif (localStorage)
 │   ├── albert.js        # Client du proxy Albert (recherche, chat, indexation)
-│   ├── coherence.js     # Analyse de cohérence et suggestions de réorganisation
+│   ├── coherence.js     # Analyse de cohérence, comparaison multi-Pod
 │   ├── confirm.js       # Modale de confirmation globale
 │   ├── document.js      # Sérialisation Markdown + frontmatter YAML-LD
 │   ├── fork.js          # Création de forks et mise à jour des URI parent/descendants
@@ -145,6 +150,7 @@ src/
 │   ├── inboxState.js    # Badge et suivi des messages non lus
 │   ├── indexStatus.js   # État de l'index Albert, hash et réindexation ciblée
 │   ├── matching.js      # Scoring pur besoin ↔ compétences des amis
+│   ├── multiPod.js      # Candidats et racines publiques pour la comparaison
 │   ├── needs.js         # Besoins partagés (needs.md ↔ shared-needs.md)
 │   ├── reindexHistory.js # Historique local et réindexation planifiée opt-in
 │   ├── notifications.js # File de notifications (toasts)
@@ -334,6 +340,21 @@ utilisé pour rester cohérent avec les données factices.
 l'état via `getSessionInfo()`, qui s'appuie sur un état interne simulé
 (`mockState`) plutôt que sur `session.info`.
 
+### Comptes multiples
+
+Le sélecteur de la page **Pod** permet de changer de WebID. Les comptes
+connus sont enregistrés dans `localStorage` (`solid-accounts` et
+`solid-active-account`) et le changement ne supprime jamais les besoins
+personnels ni le besoin actif, qui restent globaux. Seul l'état lié au Pod
+est réinitialisé : besoins partagés, URL de synchronisation, découverte et
+cache de profil.
+
+Avec un vrai fournisseur Solid, changer de compte déclenche une nouvelle
+authentification OIDC (déconnexion de la session courante si nécessaire, puis
+retour sur `/redirect`). En mode mock, seuls les comptes simulés Alice et Bob
+sont disponibles : le bouton de connexion normal continue de forcer Alice,
+le changement passe uniquement par le sélecteur.
+
 ## Installation
 
 1. Clonez le dépôt :
@@ -419,7 +440,8 @@ Les tests d'interface utilisateur sont écrits avec [Playwright](https://playwri
 Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
 multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
 des amis `foaf:knows`, le matching compétences ↔ besoins, la modération de
-l'inbox, l'historique et la réindexation planifiée de l'index, et le chat RAG.
+l'inbox, l'historique et la réindexation planifiée de l'index, le changement
+de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN) et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)

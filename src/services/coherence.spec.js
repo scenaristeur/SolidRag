@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  analyzeAccounts,
   analyzeFiles,
   analyzePod,
   contentSimilarity,
@@ -119,5 +120,75 @@ describe('cohérence du Pod', () => {
     expect(result.suggestions[0].type).toBe('duplicate')
     expect(progress).toHaveLength(2)
     expect(progress[1]).toMatchObject({ current: 2, total: 2 })
+  })
+
+  it('conserve la provenance dans les suggestions', () => {
+    const suggestions = analyzeFiles([
+      {
+        ...file('note.md', 'https://alice.example.com/public/', 'Note', 'Même contenu.'),
+        sourceWebId: 'https://alice.example.com/profile/card#me',
+        sourceName: 'Alice',
+        publicRead: true
+      },
+      {
+        ...file('note.md', 'https://bob.example.com/public/', 'Note', 'Même contenu.'),
+        sourceWebId: 'https://bob.example.com/profile/card#me',
+        sourceName: 'Bob Martin',
+        publicRead: true
+      }
+    ])
+
+    expect(suggestions[0].files.map((entry) => entry.sourceName)).toEqual([
+      'Alice',
+      'Bob Martin'
+    ])
+    expect(suggestions[0].files.every((entry) => entry.publicRead)).toBe(true)
+  })
+
+  it('compare plusieurs Pods en lecture publique', async () => {
+    mocks.listContainer.mockImplementation(async (url) => {
+      if (url === 'https://alice.example.com/public/') {
+        return [{
+          url: 'https://alice.example.com/public/note.md',
+          name: 'note.md',
+          isContainer: false
+        }]
+      }
+      if (url === 'https://bob.example.com/public/') {
+        return [{
+          url: 'https://bob.example.com/public/note.md',
+          name: 'note.md',
+          isContainer: false
+        }]
+      }
+      return []
+    })
+    mocks.readFileInPod.mockResolvedValue(
+      '---\nname: Note partagée\n---\n\nContenu identique sur deux Pods.'
+    )
+
+    const result = await analyzeAccounts({
+      accounts: [
+        {
+          webId: 'https://alice.example.com/profile/card#me',
+          name: 'Alice',
+          podRoot: 'https://alice.example.com/'
+        },
+        {
+          webId: 'https://bob.example.com/profile/card#me',
+          name: 'Bob Martin',
+          podRoot: 'https://bob.example.com/'
+        }
+      ]
+    })
+
+    expect(result.counts.files).toBe(2)
+    expect(result.suggestions[0].type).toBe('duplicate')
+    expect(result.suggestions[0].files.map((entry) => entry.sourceName)).toEqual([
+      'Alice',
+      'Bob Martin'
+    ])
+    expect(mocks.listContainer.mock.calls.every((call) => call[1]?.public === true)).toBe(true)
+    expect(mocks.readFileInPod.mock.calls.every((call) => call[1]?.public === true)).toBe(true)
   })
 })

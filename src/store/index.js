@@ -1,6 +1,6 @@
 import { createStore } from 'vuex'
 import i18n from '../i18n'
-import { getSessionInfo } from '../services/solid'
+import { getSessionInfo, switchSolidAccount } from '../services/solid'
 import { clearProfileCache, fetchWebIdDisplayName } from '../services/profile'
 import { getWebIdDisplayName } from '../utils/webid'
 import {
@@ -161,6 +161,17 @@ export default createStore({
     SET_SHARE_ERROR (state, message) {
       state.shareError = message
     },
+    /**
+     * Efface uniquement l'état lié au Pod courant. Les besoins personnels et le
+     * besoin actif restent dans localStorage et survivent au changement de
+     * compte.
+     */
+    CLEAR_POD_STATE (state) {
+      state.needs = state.needs.filter((need) => !need.shared)
+      state.sharedNeedsUrl = ''
+      state.sharedNeedsSync = { count: 0, syncedAt: '' }
+      state.shareError = ''
+    },
     SET_DISCOVERY (state, { friends = [], needs = [], resources = [], ownSkills = [], loadedAt = '' }) {
       state.friends = friends
       state.friendNeeds = needs
@@ -193,6 +204,7 @@ export default createStore({
       const webId = session?.webId || session?.info?.webId
       if (state.user?.webId && state.user.webId !== webId) {
         commit('CLEAR_DISCOVERY')
+        commit('CLEAR_POD_STATE')
         clearProfileCache()
       }
       // L'utilisateur provient de la session/des infos fournies par la vue
@@ -201,6 +213,18 @@ export default createStore({
         webId,
         name: session?.name || webId || 'Utilisateur connecté'
       })
+    },
+    async switchAccount ({ dispatch }, { webId, name = '', redirectUrl } = {}) {
+      const info = await switchSolidAccount(webId, {
+        name,
+        redirectUrl: redirectUrl || window.location.origin
+      })
+      await dispatch('login', {
+        webId: info.webId,
+        name: name || info.name || getWebIdDisplayName(info.webId)
+      })
+      await dispatch('loadNeeds')
+      return info
     },
     logout ({ commit }) {
       commit('SET_SOLID_SESSION', null)

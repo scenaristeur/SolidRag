@@ -170,6 +170,29 @@ et les nœuds blank.
 5. Un signalement est local et dédupliqué par URL du message ; il n'écrit rien
    dans le Pod. Le blocage est un filtre d'affichage, pas une modification ACL.
 
+### 3.9 Comptes multiples et comparaison de Pods
+
+1. `accounts.js` mémorise les WebID connus (`solid-accounts`) et le compte actif
+   (`solid-active-account`) dans `localStorage`. Les besoins personnels
+   (`solid-personal-needs`, `solid-active-need`) restent globaux.
+2. `switchSolidAccount()` change de session. En mode réel, un WebID différent
+   impose une déconnexion OIDC puis une nouvelle authentification ; en mode
+   mock, seuls les comptes de `MOCK_ACCOUNTS` (Alice et Bob) sont acceptés.
+   Le bouton de connexion normal continue de forcer Alice en mode mock.
+3. L'action Vuex `switchAccount()` appelle le service, puis `login()` et
+   `loadNeeds()`. Le mutation `CLEAR_POD_STATE` ne retire que les besoins
+   partagés, l'URL de synchronisation et l'erreur de partage du store ; la
+   découverte et le cache de profil sont vidés quand le WebID change.
+4. `multiPod.js` fusionne les candidats (compte courant, comptes enregistrés,
+   amis, comptes fournis par l'hôte en mode mock) sans doublon de WebID.
+   `resolveComparisonAccounts()` déduit la racine du Pod du `storage` du profil
+   public, ou de l'origine du WebID en mode mock.
+5. `analyzeAccounts()` parcourt uniquement `<racine>/public/` de chaque compte
+   avec `credentials: 'omit'` et partage l'analyse de `analyzePod()`. Chaque
+   fichier et chaque suggestion conserve `sourceWebId`, `sourceName` et
+   `publicRead` : la vue affiche le Pod d'origine sans jamais écrire chez
+   l'autre utilisateur.
+
 ## 4. Contrats de données
 
 ### Document Markdown
@@ -239,9 +262,12 @@ normalise avant l’envoi.
 - **Sécurité** : jamais de clé Albert ni de secret Solid préfixé `VITE_`.
 - **Pod d’abord** : le Pod est la source de vérité ; Albert est un index.
 - **Lecture fraîche** : les listes Solid utilisent `cache: 'no-store'`.
-- **Lectures publiques** : `credentials: 'omit'` vers les Pods des amis.
+- **Lectures publiques** : `credentials: 'omit'` vers les Pods des amis et des
+  autres comptes comparés.
 - **RAG strict** : pas de connaissance externe, sources citées obligatoires.
 - **Découverte limitée** : uniquement `foaf:knows` et `public/`.
+- **Besoins séparés du compte** : changer de Pod ne supprime jamais les besoins
+  personnels ni le besoin actif.
 - **Actions contrôlées** : la cohérence est en lecture seule ; les suppressions
   et renommages récursifs sont explicites et avertissent en cas d’échec.
 - **Mode mock déterministe** : `VITE_SOLID_MOCK=1` permet de tester sans Pod ni
@@ -299,5 +325,11 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 - Pas d'action automatique sur les doublons détectés par la page Cohérence.
 - La réindexation planifiée est locale au navigateur et opt-in ; elle ne
   remplace pas une planification serveur partagée entre appareils.
-- Multi-Pod et mode hors ligne avancé restent au backlog (voir
+- La comparaison multi-Pod ne lit que les dossiers `public/` : un Pod dont le
+  profil n'expose pas de `storage` ou dont le dossier public est illisible est
+  ignoré, sans bloquer les autres comptes.
+- Le changement de compte réel repasse par OIDC ; la session précédente est
+  déconnectée. Les comptes enregistrés et le compte actif restent locaux à un
+  navigateur.
+- Le mode hors ligne avancé reste au backlog (voir
   [`../BACKLOG.md`](../BACKLOG.md)).

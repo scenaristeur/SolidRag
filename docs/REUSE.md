@@ -27,6 +27,7 @@ résultats.
 |---|---|---|---|
 | Proxy Albert | `server/index.js`, `server/rerank.js` | `express`, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `axios` | Node, variables sans `VITE_` |
 | Accès Pod | `src/services/solid.js` | `@inrupt/solid-client`, `@inrupt/solid-client-authn-browser`, `vue-i18n` | Navigateur, `window`, `sessionStorage` |
+| Comptes Solid | `src/services/accounts.js` | `localStorage` | Liste des WebID et compte actif, sans toucher aux besoins personnels |
 | Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
 | Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
 | Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
@@ -36,6 +37,7 @@ résultats.
 | Matching | `src/services/matching.js` | aucune | 100 % pur : à copier tel quel |
 | Inbox | `src/services/inbox.js`, `inboxState.js`, `inboxModeration.js` | `@inrupt/solid-client`, `js-yaml`, `vue-i18n` | Badge et modération dans `localStorage` |
 | Recherche / cohérence / suggestions | `search.js`, `coherence.js`, `suggestions.js` | services ci-dessus | Parties pures facilement testables |
+| Multi-Pod | `src/services/multiPod.js`, `accounts.js`, `coherence.js` | services `solid`, `profile` | Candidats dédupliqués, lecture publique de `public/` uniquement |
 | UI générique | `confirm.js`, `notifications.js` | `vue` | Peuvent être remplacées par l’hôte |
 
 Si l’application cible n’utilise pas Vue ou Vite, il faut fournir de petits
@@ -271,6 +273,45 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 `localStorage`, fournir ses propres `readReindexHistory()` /
 `saveReindexSettings()` ou adapter `getStorage()`.
 
+### 3.9 Réutiliser le multi-compte et la comparaison de Pods
+
+```js
+import {
+  getSavedAccounts,
+  rememberAccount,
+  setActiveAccountWebId
+} from './services/accounts'
+import { switchSolidAccount } from './services/solid'
+import { buildAccountCandidates, resolveComparisonAccounts } from './services/multiPod'
+import { analyzeAccounts } from './services/coherence'
+
+rememberAccount({ webId, name: 'Alice' })
+setActiveAccountWebId(webId)
+
+// Un vrai WebID différent redemande une authentification OIDC.
+await switchSolidAccount(otherWebId, { name: 'Bob', redirectUrl })
+
+const candidates = buildAccountCandidates({
+  currentWebId: webId,
+  savedAccounts: getSavedAccounts(),
+  friends: friendsFromDiscovery
+})
+const accounts = await resolveComparisonAccounts(candidates)
+const comparison = await analyzeAccounts({ accounts })
+// comparison.suggestions[].files[].sourceName indique le Pod d'origine.
+```
+
+Règles à conserver :
+
+- les besoins personnels et le besoin actif ne sont **jamais** effacés lors d'un
+  changement de compte : seules les données liées au Pod sont réinitialisées ;
+- ne comparer que `public/`, en lecture publique (`credentials: 'omit'`) ;
+- ignorer les comptes sans racine de Pod accessible plutôt que d'échouer toute
+  l'analyse ;
+- conserver la provenance (`sourceWebId`, `sourceName`, `publicRead`) sur les
+  fichiers et les suggestions ;
+- en mode mock, seuls les comptes connus de `MOCK_ACCOUNTS` sont sélectionnables.
+
 ## 4. Points d’extension
 
 | Besoin | Où intervenir |
@@ -280,6 +321,7 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 | Changer de store | Réimplémenter les actions de `src/store/index.js` en Pinia ou équivalent |
 | Changer de modèle de documents | Adapter `buildDocumentMarkdown()` / `parseDocumentMarkdown()` et les tests |
 | Ajouter une source de découverte | Étendre `src/services/friends.js`, sans supprimer le mode `foaf:knows` |
+| Ajouter un compte à la comparaison | Passer `fixedAccounts` à `buildAccountCandidates()` ou enregistrer le WebID dans `accounts.js` |
 | Remplacer les toasts | Garder l’API `notify*` ou fournir un adaptateur du même nom |
 | Héberger le proxy ailleurs | Modifier `VITE_ALBERT_PROXY_URL` et `ALLOWED_ORIGINS` |
 
@@ -291,7 +333,9 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 - [ ] Décider si les besoins sont partagés ou restent locaux.
 - [ ] Vérifier que `collection_ids` est à la racine des requêtes `/v1/search`.
 - [ ] Conserver `cache: 'no-store'` pour les listes Solid.
-- [ ] Conserver `credentials: 'omit'` pour les lectures publiques des amis.
+- [ ] Conserver `credentials: 'omit'` pour les lectures publiques des amis et
+      des autres Pods comparés.
+- [ ] Préserver les besoins personnels lors d'un changement de compte.
 - [ ] Garder le scoring besoin ↔ compétences pur si vous réutilisez `matching.js`.
 - [ ] Garder le blocage et les signalements locaux ; ne pas les présenter comme
       une modération serveur.
@@ -308,6 +352,7 @@ Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
 - Ne pas utiliser de secret Solid préfixé `VITE_`.
 - Ne pas remplacer un filtre LLM vide (`[]`) par « tous les documents ».
 - Ne pas crawler tous les Pods pour découvrir des ressources.
+- Ne pas parcourir les dossiers privés d'un autre compte lors d'une comparaison.
 - Ne pas présenter le blocage local d'un expéditeur comme une modification des
   ACL du Pod.
 - Ne pas déclencher de réindexation planifiée sans opt-in explicite.
@@ -331,6 +376,7 @@ npm run dev
 VITE_SOLID_MOCK=1 npm run dev
 ```
 
-Le mode mock fournit un Pod factice (`alice.example.com`) et un ami
-(`bob.example.com`) avec des ressources publiques : idéal pour valider
-l’intégration avant de brancher un vrai WebID.
+Le mode mock fournit un Pod factice (`alice.example.com`) et un second compte
+(`bob.example.com`), à la fois ami et compte sélectionnable, avec des
+ressources publiques : idéal pour valider le changement de compte et la
+comparaison multi-Pod avant de brancher un vrai WebID.

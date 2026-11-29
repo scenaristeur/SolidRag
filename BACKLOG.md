@@ -157,10 +157,19 @@ désactivable.
 **Faisabilité : moyenne. Complexité : moyenne.** Le filtrage reste local : un
 blocage réel de l'écriture dépend des ACL et des politiques du fournisseur de Pod.
 
-#### 5. Multi-Pod / multi-compte
-- [ ] Changer de Pod sans perdre les besoins locaux.
-- [ ] Comparer les documents de plusieurs Pods.
-**Faisabilité : élevée. Complexité : moyenne.**
+#### 5. Multi-Pod / multi-compte — terminé
+- [x] Sélecteur de compte dans la page **Pod** pour changer de WebID.
+- [x] Conservation des besoins personnels et du besoin actif (`localStorage`)
+  lors d'un changement de compte.
+- [x] Effacement uniquement de l'état lié au Pod (besoins partagés, URL de
+  synchronisation, découverte, cache de profil).
+- [x] Comparaison des dossiers publics de plusieurs Pods dans la page
+  **Cohérence**, avec provenance affichée par document.
+- [x] Résolution publique de la racine des Pods via le profil `foaf`/`solid`.
+- [x] Tests unitaires et E2E FR/EN du changement de compte et de la comparaison.
+**Faisabilité : élevée. Complexité : moyenne.** Le changement de compte réel
+redemande une authentification OIDC ; le filtrage multi-Pod reste limité aux
+dossiers publics.
 
 ### Quick wins
 
@@ -210,10 +219,9 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Multi-Pod** — changer de Pod et comparer les corpus.
-2. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
-3. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
-4. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+1. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
+2. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
+3. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
 
-Le P1 (matching, historique et réindexation planifiée) et la modération légère
-du P2 sont terminés et couverts par des tests unitaires et E2E.
+Le P1 (matching, historique et réindexation planifiée), la modération légère et
+le multi-Pod du P2 sont terminés et couverts par des tests unitaires et E2E.

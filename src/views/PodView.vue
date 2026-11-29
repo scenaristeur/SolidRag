@@ -27,6 +27,35 @@
     <div v-else class="pod-shell">
       <div class="pod-info">
         <p class="connected-as">{{ $t('pod.connectedAs') }} <strong>{{ user.webId || user.name }}</strong></p>
+
+        <div class="account-switcher">
+          <label for="accountSelect">{{ $t('pod.account.label') }}</label>
+          <div class="account-controls">
+            <select
+              id="accountSelect"
+              v-model="selectedAccountWebId"
+              :disabled="isLoading"
+            >
+              <option
+                v-for="account in availableAccounts"
+                :key="account.webId"
+                :value="account.webId"
+              >
+                {{ account.name || account.webId }} — {{ account.webId }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              :disabled="isLoading || !selectedAccountWebId || selectedAccountWebId === user.webId"
+              @click="handleAccountSwitch"
+            >
+              {{ $t('pod.account.switch') }}
+            </button>
+          </div>
+          <p v-if="accountError" class="login-error">{{ accountError }}</p>
+        </div>
+
         <button @click="handleLogout" class="btn btn-outline">{{ $t('pod.logout') }}</button>
       </div>
 
@@ -638,6 +667,7 @@ import {
   logoutFromPod,
   getSessionInfo,
   isMockMode,
+  MOCK_ACCOUNTS,
   getPodRoot,
   listContainer,
   readFileInPod,
@@ -664,6 +694,7 @@ import {
 } from '../services/notifications'
 import { confirmAction } from '../services/confirm'
 import { getUserFacingError } from '../utils/errors'
+import { getSavedAccounts } from '../services/accounts'
 import { shareResourceWithAgent } from '../services/sharing'
 import PodBreadcrumbs from '../components/PodBreadcrumbs.vue'
 import DocumentViewer from '../components/DocumentViewer.vue'
@@ -698,6 +729,8 @@ export default {
       loginError: '',
       webIdInput: '',
       podError: '',
+      selectedAccountWebId: '',
+      accountError: '',
       showCreateFolderForm: false,
       showCreateMenu: false,
       showActionSheet: false,
@@ -760,6 +793,35 @@ export default {
   },
   computed: {
     ...mapGetters(['isLoggedIn', 'user']),
+    availableAccounts () {
+      const accounts = new Map()
+
+      if (isMockMode()) {
+        for (const account of MOCK_ACCOUNTS) {
+          accounts.set(account.webId, { ...account })
+        }
+      }
+
+      for (const account of getSavedAccounts()) {
+        const previous = accounts.get(account.webId) || {}
+        accounts.set(account.webId, {
+          ...previous,
+          ...account,
+          name: account.name || previous.name || ''
+        })
+      }
+
+      if (this.user?.webId) {
+        const previous = accounts.get(this.user.webId) || {}
+        accounts.set(this.user.webId, {
+          ...previous,
+          webId: this.user.webId,
+          name: previous.name || this.user.name || ''
+        })
+      }
+
+      return [...accounts.values()]
+    },
     forkContainers () {
       const list = [...this.containers]
       if (
@@ -932,6 +994,15 @@ export default {
     }
   },
   watch: {
+    'user.webId': {
+      immediate: true,
+      handler (webId) {
+        if (webId) {
+          this.selectedAccountWebId = webId
+          this.accountError = ''
+        }
+      }
+    },
     viewMode () {
       this.refreshThumbnails()
     },
@@ -955,7 +1026,7 @@ export default {
     this.revokeThumbnails()
   },
   methods: {
-    ...mapActions(['login', 'logout']),
+    ...mapActions(['login', 'logout', 'switchAccount']),
 
     friendlyError (error) {
       return getUserFacingError(error, this.$t)
@@ -1534,6 +1605,42 @@ export default {
       } catch (error) {
         console.error('Erreur de connexion:', error)
         this.loginError = error.message || 'Impossible de se connecter au Pod.'
+      } finally {
+        this.isLoading = false
+      }
+    },
+
+    async handleAccountSwitch () {
+      const webId = this.selectedAccountWebId
+      if (!webId || webId === this.user?.webId) return
+
+      this.isLoading = true
+      this.accountError = ''
+      try {
+        const account = this.availableAccounts.find((item) => item.webId === webId)
+        await this.switchAccount({
+          webId,
+          name: account?.name || '',
+          redirectUrl: this.getRedirectUrl()
+        })
+
+        // Le store recharge les besoins partagés ; on réinitialise uniquement
+        // la navigation du Pod, jamais les besoins personnels.
+        this.containers = []
+        this.subContainers = []
+        this.resources = []
+        this.selectedContainer = ''
+        this.podRoot = ''
+        this.selectedUrls = []
+        this.selectionMode = false
+        this.clipboard = null
+        this.podError = ''
+        notifySuccess(this.$t('pod.account.switched', { name: webId }))
+        await this.loadContainers()
+      } catch (error) {
+        console.error('Changement de compte impossible :', error)
+        this.accountError = error.message || this.$t('pod.account.error')
+        notifyError(this.accountError)
       } finally {
         this.isLoading = false
       }
@@ -2743,10 +2850,44 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
   background: #e3f2fd;
   padding: 1rem;
   border-radius: 8px;
   margin-bottom: 2rem;
+}
+
+.account-switcher {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.account-switcher label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.account-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.account-controls select {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 0.4rem;
+  border: 1px solid #90caf9;
+  border-radius: 4px;
+  background: white;
+  font: inherit;
+}
+
+.account-switcher .login-error {
+  margin: 0.35rem 0 0;
 }
 
 .actions-section {

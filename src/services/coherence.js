@@ -173,7 +173,10 @@ export function analyzeFiles (files = []) {
             title: file.title,
             url: file.url,
             containerUrl: file.containerUrl,
-            snippet: snippet(file.body)
+            snippet: snippet(file.body),
+            sourceWebId: file.sourceWebId || '',
+            sourceName: file.sourceName || '',
+            publicRead: Boolean(file.publicRead)
           }))
         })
       }
@@ -185,13 +188,32 @@ export function analyzeFiles (files = []) {
     .slice(0, 50)
 }
 
+function normalizeRoot (url) {
+  if (!url) return ''
+  return url.endsWith('/') ? url : `${url}/`
+}
+
 /**
- * Collecte les fichiers texte du Pod.
+ * Collecte les fichiers texte d'un Pod.
+ *
+ * Sans options, analyse le Pod connecté avec la session Solid. Avec `root`,
+ * analyse un autre Pod en lecture publique (utile pour la comparaison
+ * multi-comptes). La provenance est conservée sur chaque fichier.
+ *
+ * @param {object} [options]
+ * @param {string} [options.root] Racine du Pod à parcourir.
+ * @param {boolean} [options.public] Lecture sans authentification.
+ * @param {string} [options.sourceWebId] WebID propriétaire du Pod.
+ * @param {string} [options.sourceName] Nom affiché du propriétaire.
  * @returns {Promise<Array>}
  */
-export async function collectPodTextFiles () {
-  const root = await getPodRoot()
-  const base = root.endsWith('/') ? root : `${root}/`
+export async function collectPodTextFiles ({
+  root,
+  public: usePublic = false,
+  sourceWebId = '',
+  sourceName = ''
+} = {}) {
+  const base = normalizeRoot(root || await getPodRoot())
   const files = []
 
   async function walk (url, depth) {
@@ -199,7 +221,7 @@ export async function collectPodTextFiles () {
 
     let items = []
     try {
-      items = await listContainer(url)
+      items = await listContainer(url, { public: usePublic })
     } catch {
       return
     }
@@ -211,7 +233,10 @@ export async function collectPodTextFiles () {
       } else if (TEXT_FILE_RE.test(item.name)) {
         files.push({
           ...item,
-          containerUrl: url
+          containerUrl: url,
+          sourceWebId,
+          sourceName,
+          publicRead: usePublic
         })
       }
     }
@@ -222,20 +247,23 @@ export async function collectPodTextFiles () {
 }
 
 /**
- * Analyse complète du Pod.
- * @param {object} [options]
- * @param {(progress: object) => void} [options.onProgress]
+ * Analyse de fichiers déjà collectés. Factorisée entre l'analyse du Pod courant
+ * et la comparaison de plusieurs Pods.
+ *
+ * @param {Array} files
+ * @param {{ onProgress?: Function }} [options]
  * @returns {Promise<object>}
  */
-export async function analyzePod ({ onProgress } = {}) {
-  const files = await collectPodTextFiles()
+async function analyzeCollectedFiles (files, { onProgress } = {}) {
   const analyzed = []
   let failed = 0
 
   for (let index = 0; index < files.length; index++) {
     const file = files[index]
     try {
-      const content = await readFileInPod(file.url)
+      const content = file.publicRead
+        ? await readFileInPod(file.url, { public: true })
+        : await readFileInPod(file.url)
       const limited = content.slice(0, MAX_CONTENT_LENGTH)
       const { frontmatter, body } = parseDocumentMarkdown(limited)
       analyzed.push({
@@ -270,11 +298,70 @@ export async function analyzePod ({ onProgress } = {}) {
       name: file.name,
       title: file.title,
       url: file.url,
-      containerUrl: file.containerUrl
+      containerUrl: file.containerUrl,
+      sourceWebId: file.sourceWebId,
+      sourceName: file.sourceName,
+      publicRead: file.publicRead
     })),
     suggestions,
     counts
   }
+}
+
+/**
+ * Analyse complète du Pod connecté.
+ * @param {object} [options]
+ * @param {(progress: object) => void} [options.onProgress]
+ * @returns {Promise<object>}
+ */
+export async function analyzePod ({ onProgress } = {}) {
+  const files = await collectPodTextFiles()
+  return analyzeCollectedFiles(files, { onProgress })
+}
+
+/**
+ * Compare les dossiers publics de plusieurs Pods. Les comptes inaccessibles
+ * sont ignorés : la comparaison reste utile même si l'un d'eux refuse la
+ * lecture publique.
+ *
+ * @param {object} options
+ * @param {Array<{webId: string, name?: string, podRoot?: string, publicUrl?: string}>} [options.accounts]
+ * @param {(progress: object) => void} [options.onProgress]
+ * @returns {Promise<object>}
+ */
+export async function analyzeAccounts ({ accounts = [], onProgress } = {}) {
+  const files = []
+  const seenUrls = new Set()
+
+  for (const account of accounts) {
+    // La comparaison ne porte que sur le dossier public : on évite de parcourir
+    // (et de lire) des ressources privées appartenant à un autre Pod.
+    const root = account.publicUrl
+      ? normalizeRoot(account.publicUrl)
+      : account.podRoot
+        ? `${normalizeRoot(account.podRoot)}public/`
+        : ''
+    if (!root || !account.webId) continue
+
+    try {
+      const collected = await collectPodTextFiles({
+        root,
+        public: true,
+        sourceWebId: account.webId,
+        sourceName: account.name || ''
+      })
+
+      for (const file of collected) {
+        if (seenUrls.has(file.url)) continue
+        seenUrls.add(file.url)
+        files.push(file)
+      }
+    } catch (error) {
+      console.warn(`Comparaison du Pod ${account.webId} impossible :`, error.message)
+    }
+  }
+
+  return analyzeCollectedFiles(files, { onProgress })
 }
 
 export default {
@@ -284,5 +371,6 @@ export default {
   titleSimilarity,
   analyzeFiles,
   collectPodTextFiles,
-  analyzePod
+  analyzePod,
+  analyzeAccounts
 }
