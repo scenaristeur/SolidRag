@@ -43,6 +43,14 @@
                 rel="noopener noreferrer"
               >{{ suggestion.name }}</a>
               <p class="hint">{{ suggestionReason(suggestion) }}</p>
+              <p
+                v-if="suggestion.matchedSkills && suggestion.matchedSkills.length"
+                class="suggestion-skills"
+              >
+                {{ $t('chat.suggestions.skills', {
+                  skills: suggestion.matchedSkills.join(', ')
+                }) }}
+              </p>
 
               <ul v-if="suggestion.documents.length" class="suggestion-docs">
                 <li v-for="doc in suggestion.documents" :key="doc.uri">
@@ -409,6 +417,12 @@ export default {
         this.suggestions = []
         this.loadSuggestions()
       }
+    },
+    friends () {
+      if (this.showSuggestions && this.activeNeed?.text) {
+        this.suggestions = []
+        this.loadSuggestions()
+      }
     }
   },
   mounted () {
@@ -494,6 +508,7 @@ export default {
           sharedNeeds: this.sharedNeeds.filter(
             (need) => need.id !== this.activeNeed?.id
           ),
+          friends: this.friends,
           excludeWebId: this.user?.webId || ''
         })
       } catch (error) {
@@ -521,9 +536,21 @@ export default {
     suggestionReason (suggestion) {
       const hasDocuments = suggestion.documents.length > 0
       const hasNeeds = suggestion.needs.length > 0
-      if (hasDocuments && hasNeeds) return this.$t('chat.suggestions.reasonBoth')
-      if (hasDocuments) return this.$t('chat.suggestions.reasonDocuments')
-      return this.$t('chat.suggestions.reasonNeeds')
+      let reason = ''
+      if (hasDocuments && hasNeeds) reason = this.$t('chat.suggestions.reasonBoth')
+      else if (hasDocuments) reason = this.$t('chat.suggestions.reasonDocuments')
+      else if (hasNeeds) reason = this.$t('chat.suggestions.reasonNeeds')
+
+      const skills = suggestion.matchedSkills || []
+      if (skills.length === 0) return reason
+      if (!reason) {
+        return this.$t('chat.suggestions.reasonSkills', {
+          skills: skills.join(', ')
+        })
+      }
+      return `${this.$t('chat.suggestions.reasonSkills', {
+        skills: skills.join(', ')
+      })} ${reason}`
     },
 
     profileUrl (webId) {
@@ -1104,6 +1131,13 @@ export default {
   color: #1976D2;
 }
 
+.suggestion-skills {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #2e7d32;
+}
+
 .suggestion-docs,
 .suggestion-needs {
   margin: 0.2rem 0 0 1rem;
@@ -1128,6 +1162,10 @@ export default {
 
 [data-theme="dark"] .suggestion-needs li {
   color: #b0bec5;
+}
+
+[data-theme="dark"] .suggestion-skills {
+  color: #a5d6a7;
 }
 
 .chat-settings,

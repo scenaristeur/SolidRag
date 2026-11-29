@@ -30,8 +30,10 @@ résultats.
 | Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
 | Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
 | Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
-| Index | `src/services/indexStatus.js` | services `solid`, `albert`, `document`, `needs` | Cache hash dans `localStorage` |
+| Index | `src/services/indexStatus.js` | services `solid`, `albert`, `document`, `needs`, `reindexHistory` | Cache hash et historique dans `localStorage` |
+| Historique d'index | `src/services/reindexHistory.js` | `localStorage` | Décision pure si réglages/historique sont injectés |
 | Profil / amis | `src/services/profile.js`, `profileEdit.js`, `friends.js`, `profileMock.js` | `@inrupt/solid-client`, `vue-i18n` | RDF, `foaf:knows`, `schema:skills` |
+| Matching | `src/services/matching.js` | aucune | 100 % pur : à copier tel quel |
 | Inbox | `src/services/inbox.js`, `inboxState.js` | `@inrupt/solid-client`, `js-yaml`, `vue-i18n` | `inboxState` utilise Vue `reactive` |
 | Recherche / cohérence / suggestions | `search.js`, `coherence.js`, `suggestions.js` | services ci-dessus | Parties pures facilement testables |
 | UI générique | `confirm.js`, `notifications.js` | `vue` | Peuvent être remplacées par l’hôte |
@@ -212,6 +214,42 @@ Le hash est stocké dans `localStorage` sous `solid-albert-index-hashes`. Si
 l’application hôte a son propre stockage, remplacer `loadIndexHashes()` et
 `saveIndexHashes()`.
 
+### 3.7 Réutiliser le matching besoin ↔ compétences
+
+```js
+import { matchFriendsToNeed, mergeSkillMatches } from './services/matching'
+
+const matches = matchFriendsToNeed(friends, activeNeed)
+// matches[0].matchScore, matches[0].matchedSkills
+
+const suggestions = mergeSkillMatches(albertSuggestions, matches, { limit: 8 })
+```
+
+`matching.js` ne dépend de rien : ni Vue, ni i18n, ni réseau, ni store. Il peut
+être copié tel quel dans une autre application ou testé directement en Node.
+
+### 3.8 Réutiliser l'historique et la réindexation planifiée
+
+```js
+import {
+  getReindexSettings,
+  readReindexHistory,
+  shouldRunScheduledReindex
+} from './services/reindexHistory'
+
+if (shouldRunScheduledReindex({
+  status,
+  settings: getReindexSettings(),
+  history: readReindexHistory()
+})) {
+  await reindexPublicFolder({ onlyStale: true, trigger: 'scheduled' })
+}
+```
+
+Conserver l'opt-in : `enabled` vaut `false` par défaut. Si l'hôte n'a pas de
+`localStorage`, fournir ses propres `readReindexHistory()` /
+`saveReindexSettings()` ou adapter `getStorage()`.
+
 ## 4. Points d’extension
 
 | Besoin | Où intervenir |
@@ -233,6 +271,8 @@ l’application hôte a son propre stockage, remplacer `loadIndexHashes()` et
 - [ ] Vérifier que `collection_ids` est à la racine des requêtes `/v1/search`.
 - [ ] Conserver `cache: 'no-store'` pour les listes Solid.
 - [ ] Conserver `credentials: 'omit'` pour les lectures publiques des amis.
+- [ ] Garder le scoring besoin ↔ compétences pur si vous réutilisez `matching.js`.
+- [ ] Laisser la réindexation planifiée désactivée par défaut (opt-in explicite).
 - [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
       parseur compatible.
 - [ ] Adapter les sélecteurs de tests si l’UI change (`entry-row`, `entry-item`,
@@ -245,6 +285,7 @@ l’application hôte a son propre stockage, remplacer `loadIndexHashes()` et
 - Ne pas utiliser de secret Solid préfixé `VITE_`.
 - Ne pas remplacer un filtre LLM vide (`[]`) par « tous les documents ».
 - Ne pas crawler tous les Pods pour découvrir des ressources.
+- Ne pas déclencher de réindexation planifiée sans opt-in explicite.
 - Ne pas supprimer automatiquement les doublons détectés par l’analyse de
   cohérence.
 - Ne pas perdre le `fileName` Albert lors d’un renommage : prévoir une

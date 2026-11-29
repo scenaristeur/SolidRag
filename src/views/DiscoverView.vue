@@ -180,6 +180,54 @@
           </ul>
         </section>
 
+        <section v-if="activeNeed && activeNeed.text" class="discovery-section matching-section">
+          <h3>{{ $t('discover.matchingTitle') }}</h3>
+          <p class="hint">
+            {{ $t('discover.matchingNeed', { need: activeNeed.text }) }}
+          </p>
+
+          <p v-if="matchedFriends.length === 0" class="empty-state">
+            {{ $t('discover.noMatching') }}
+          </p>
+          <ul v-else class="card-list">
+            <li
+              v-for="friend in matchedFriends"
+              :key="`match-${friend.webId}`"
+              class="match-card suggested-friend"
+            >
+              <div class="match-main">
+                <strong>{{ friend.name || authorName(friend.webId) }}</strong>
+                <a
+                  :href="friend.profileUrl || authorProfileUrl(friend.webId)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >{{ friend.webId }}</a>
+                <p class="hint">
+                  {{ $t('discover.matchSkills', {
+                    skills: friend.matchedSkills.join(', ')
+                  }) }}
+                </p>
+              </div>
+              <div class="card-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  @click="contactMatchedFriend(friend)"
+                >
+                  {{ $t('inbox.contact') }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  @click="useActiveNeed"
+                >
+                  {{ $t('discover.openInChat') }}
+                </button>
+              </div>
+            </li>
+          </ul>
+        </section>
+
         <section class="discovery-section">
           <h3>{{ $t('discover.needsTitle', { count: filteredNeeds.length }) }}</h3>
 
@@ -361,6 +409,7 @@ import {
   renameSkillInProfile
 } from '../services/profileEdit'
 import { parseDocumentMarkdown } from '../services/document'
+import { matchFriendsToNeed } from '../services/matching'
 import { notifyError, notifySuccess } from '../services/notifications'
 import { confirmAction } from '../services/confirm'
 import { getUserFacingError } from '../utils/errors'
@@ -410,6 +459,7 @@ export default {
       'isLoggedIn',
       'user',
       'friends',
+      'activeNeed',
       'friendNeeds',
       'friendResources',
       'ownSkills',
@@ -419,6 +469,10 @@ export default {
     ]),
     normalizedFilter () {
       return this.filter.trim().toLowerCase()
+    },
+    matchedFriends () {
+      if (!this.activeNeed?.text) return []
+      return matchFriendsToNeed(this.friends, this.activeNeed.text)
     },
     filteredNeeds () {
       const query = this.normalizedFilter
@@ -626,6 +680,22 @@ export default {
 
     useNeed (need) {
       this.$store.commit('SET_ACTIVE_NEED', need)
+      this.$router.push('/chat')
+    },
+
+    contactMatchedFriend (friend) {
+      const resource = friend.resources?.[0]
+      this.contactTarget = {
+        webId: friend.webId,
+        name: friend.name || this.authorName(friend.webId)
+      }
+      this.contactResource = resource
+        ? { url: resource.url, title: resource.name }
+        : { url: '', title: '' }
+      this.showContactDialog = true
+    },
+
+    useActiveNeed () {
       this.$router.push('/chat')
     },
 
@@ -923,11 +993,32 @@ export default {
 
 .friend-card,
 .need-card,
-.resource-card {
+.resource-card,
+.match-card {
   background: #ffffff;
   border: 1px solid #dee2e6;
   border-radius: 10px;
   padding: 1rem;
+}
+
+.match-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  border-left: 4px solid #2e7d32;
+}
+
+.match-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.match-main a {
+  color: #1976D2;
+  overflow-wrap: anywhere;
 }
 
 .friend-card {
@@ -1092,7 +1183,8 @@ export default {
 
 [data-theme="dark"] .friend-card,
 [data-theme="dark"] .need-card,
-[data-theme="dark"] .resource-card {
+[data-theme="dark"] .resource-card,
+[data-theme="dark"] .match-card {
   background: #262626;
   border-color: #3a3a3a;
 }

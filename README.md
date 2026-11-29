@@ -47,7 +47,8 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Sources filtrées : seuls les documents réellement cités sont affichés
 - Remplacement automatique des références « Document N » par le titre réel
 - Réponse dans la langue de la question (français ou anglais)
-- Suggestions de contacts à partir du besoin actif
+- Suggestions de contacts à partir du besoin actif, du besoin partagé et des compétences des amis
+- Matching besoin ↔ compétences réutilisable (`src/services/matching.js`, fonction pure)
 - Affichage systématique des documents trouvés (titre + lien)
 - Règles de grounding pour éviter les connaissances externes
 - Indicateur de progression pendant la recherche et la génération
@@ -79,6 +80,11 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Comparaison par hash du contenu (cache local) en priorité, avec repli sur les dates Pod/Albert
 - Seuls les fichiers du dossier public sont affichés
 - Réindexation individuelle, par sous-dossier ou complète du dossier public
+- Réindexation ciblée des seuls fichiers obsolètes ou non indexés
+- Historique local des exécutions (date, origine, périmètre, succès, échecs)
+- Réindexation planifiée **opt-in** au chargement, avec intervalle configurable
+- L'historique empêche deux réindexations trop rapprochées, même après une exécution manuelle
+- Aucune écriture Albert tant que l'option planifiée n'est pas activée explicitement
 - Progression de la réindexation et résumé des succès / échecs
 
 ### 6. Personnalisation
@@ -135,7 +141,9 @@ src/
 │   ├── inbox.js         # Découverte d'inbox, envoi et lecture de messages
 │   ├── inboxState.js    # Badge et suivi des messages non lus
 │   ├── indexStatus.js   # État de l'index Albert, hash et réindexation ciblée
+│   ├── matching.js      # Scoring pur besoin ↔ compétences des amis
 │   ├── needs.js         # Besoins partagés (needs.md ↔ shared-needs.md)
+│   ├── reindexHistory.js # Historique local et réindexation planifiée opt-in
 │   ├── notifications.js # File de notifications (toasts)
 │   ├── profile.js       # Lecture des profils WebID (nom, stockage, amis, compétences)
 │   ├── profileEdit.js   # CRUD des amis et compétences dans le profil WebID
@@ -276,6 +284,11 @@ Les auteurs sont affichés avec un identifiant court (par exemple `connect`
 pour `https://connect.solidcommunity.net/profile/card#me`) et un lien vers
 leur profil Solid.
 
+Quand un besoin est actif, la page propose aussi les amis dont les compétences
+correspondent à ce besoin (`matching.js`). Le même score est fusionné avec les
+suggestions issues d'Albert dans le chat, sans doublon de WebID. Le scoring est
+une fonction pure : aucune lecture réseau, aucun i18n et aucun store.
+
 Depuis la page **Mes Besoins**, le bouton « Utiliser ce besoin » place le
 besoin dans le contexte du chat RAG. Il est alors affiché comme « Besoin
 actif » et utilisé pour enrichir la requête de recherche.
@@ -402,7 +415,8 @@ npm run test:all
 Les tests d'interface utilisateur sont écrits avec [Playwright](https://playwright.dev).
 Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
 multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
-des amis `foaf:knows` et le chat RAG.
+des amis `foaf:knows`, le matching compétences ↔ besoins, l'historique et la
+réindexation planifiée de l'index, et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)

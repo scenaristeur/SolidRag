@@ -34,6 +34,19 @@ const needs = [
   }
 ]
 
+const friends = [
+  {
+    webId: 'https://pod/bob',
+    name: 'Bob',
+    skills: ['JavaScript', 'Solid']
+  },
+  {
+    webId: 'https://pod/me',
+    name: 'Moi',
+    skills: ['JavaScript']
+  }
+]
+
 describe('buildSuggestions', () => {
   beforeEach(() => {
     mocks.searchAlbert.mockReset()
@@ -117,5 +130,45 @@ describe('buildSuggestions', () => {
 
     expect(suggestions).toHaveLength(1)
     expect(suggestions[0].name).toBe('Carol')
+  })
+
+  it('ajoute les amis dont les compétences correspondent au besoin', async () => {
+    mocks.searchAlbert.mockResolvedValue({ data: [] })
+
+    const suggestions = await getContactSuggestions({
+      query: 'Je cherche un développeur JavaScript Solid',
+      friends,
+      excludeWebId: 'https://pod/me'
+    })
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0]).toMatchObject({
+      webId: 'https://pod/bob',
+      name: 'Bob'
+    })
+    expect(suggestions[0].matchedSkills).toEqual(['JavaScript', 'Solid'])
+    expect(suggestions[0].skillScore).toBeGreaterThan(0)
+    expect(mocks.fetchWebIdDisplayName).not.toHaveBeenCalled()
+  })
+
+  it('fusionne un ami Albert et un même ami trouvé par compétences', async () => {
+    mocks.searchAlbert.mockResolvedValue({
+      data: [{
+        chunk: {
+          content: '---\nname: Guide JS\nuri: https://pod/js.md\nauthor: https://pod/bob\n---\n\nJavaScript.'
+        }
+      }]
+    })
+
+    const suggestions = await getContactSuggestions({
+      query: 'JavaScript',
+      friends,
+      excludeWebId: 'https://pod/me'
+    })
+
+    expect(suggestions).toHaveLength(1)
+    expect(suggestions[0].score).toBeGreaterThan(1)
+    expect(suggestions[0].documents).toHaveLength(1)
+    expect(suggestions[0].matchedSkills).toContain('JavaScript')
   })
 })

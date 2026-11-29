@@ -1,6 +1,7 @@
 import { searchAlbert } from './albert'
 import { parseDocumentMarkdown } from './document'
 import { fetchWebIdDisplayName } from './profile'
+import { matchFriendsToNeed, mergeSkillMatches } from './matching'
 import { getWebIdDisplayName } from '../utils/webid'
 
 function normalize (text) {
@@ -86,6 +87,7 @@ export function buildSuggestions ({
  * @param {object} params
  * @param {string} params.query
  * @param {Array} [params.sharedNeeds]
+ * @param {Array} [params.friends] Amis déclarés dans le profil WebID.
  * @param {string} [params.excludeWebId]
  * @param {number} [params.limit]
  * @returns {Promise<Array>}
@@ -93,6 +95,7 @@ export function buildSuggestions ({
 export async function getContactSuggestions ({
   query,
   sharedNeeds = [],
+  friends = [],
   excludeWebId = '',
   limit = 8
 } = {}) {
@@ -119,16 +122,30 @@ export async function getContactSuggestions ({
     console.warn('Suggestions Albert indisponibles :', error.message)
   }
 
-  const suggestions = buildSuggestions({
+  const albertSuggestions = buildSuggestions({
     documents,
     needs: sharedNeeds,
     query,
     excludeWebId
-  }).slice(0, limit)
+  })
+
+  const skillMatches = matchFriendsToNeed(
+    friends.filter((friend) =>
+      friend?.webId && friend.webId !== excludeWebId
+    ),
+    query
+  )
+
+  const suggestions = mergeSkillMatches(
+    albertSuggestions,
+    skillMatches,
+    { limit }
+  )
 
   return Promise.all(suggestions.map(async (suggestion) => ({
     ...suggestion,
-    name: await fetchWebIdDisplayName(suggestion.webId) ||
+    name: suggestion.name ||
+      await fetchWebIdDisplayName(suggestion.webId) ||
       getWebIdDisplayName(suggestion.webId)
   })))
 }

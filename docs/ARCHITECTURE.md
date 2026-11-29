@@ -123,6 +123,36 @@ Les compétences ajoutées suivent le format observé sur les profils Solid rée
 Les compétences lues acceptent aussi les littéraux directs, les nœuds nommés
 et les nœuds blank.
 
+### 3.6 Matching besoin ↔ compétences
+
+1. Le besoin actif vient du store ; les amis et leurs compétences viennent de
+   `loadFriendDiscovery()`.
+2. `matching.js` normalise les textes (accents, casse, pluriels/radicaux) et
+   calcule un score purement local pour chaque compétence.
+3. `matchFriendsToNeed()` classe les amis et expose `matchedSkills` ; aucun
+   appel réseau, i18n ou store n'est utilisé dans ce module.
+4. La page **Découverte** affiche les amis pertinents et permet de les contacter.
+5. `getContactSuggestions()` fusionne ces correspondances avec les suggestions
+   Albert via `mergeSkillMatches()`, en dédupliquant par WebID. Le chat affiche
+   alors les compétences qui ont déclenché la suggestion.
+
+### 3.7 Historique et réindexation planifiée
+
+1. `reindexPublicFile()` et `reindexPublicFolder()` consignent chaque exécution
+   dans `reindexHistory.js` : date, origine (`manual` / `scheduled`), périmètre,
+   total, succès et échecs.
+2. L'historique est stocké dans `localStorage` sous
+   `solid-albert-reindex-history` (20 entrées maximum) ; il ne modifie ni le
+   Pod ni Albert.
+3. `reindexPublicFolder({ onlyStale: true })` ne traite que les fichiers
+   `outdated` ou `missing`.
+4. `shouldRunScheduledReindex()` est pure quand les réglages et l'historique
+   sont fournis : elle exige l'opt-in, un index obsolète et un intervalle
+   écoulé depuis la dernière exécution, y compris manuelle.
+5. La réindexation planifiée reste désactivée par défaut
+   (`solid-albert-reindex-schedule`, 1440 minutes). Aucune écriture Albert
+   n'est déclenchée sans activation explicite.
+
 ## 4. Contrats de données
 
 ### Document Markdown
@@ -246,6 +276,8 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 - Pas d’annuaire global de Pods ni de découverte hors `foaf:knows`.
 - Pas de temps réel garanti pour l’inbox : polling par défaut.
 - Pas d’accusé de lecture Solid ; le suivi des non-lus est local.
-- Pas d’action automatique sur les doublons détectés par la page Cohérence.
-- Multi-Pod, mode hors ligne avancé et historique des réindexations restent au
-  backlog (voir [`../BACKLOG.md`](../BACKLOG.md)).
+- Pas d'action automatique sur les doublons détectés par la page Cohérence.
+- La réindexation planifiée est locale au navigateur et opt-in ; elle ne
+  remplace pas une planification serveur partagée entre appareils.
+- Multi-Pod et mode hors ligne avancé restent au backlog (voir
+  [`../BACKLOG.md`](../BACKLOG.md)).

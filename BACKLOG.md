@@ -14,6 +14,21 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 - [x] Réponse du chat dans la langue de la question.
 - [x] Tests E2E des vues principales en anglais.
 
+### Matching besoins ↔ compétences
+- [x] Scoring pur et réutilisable dans `src/services/matching.js` (aucun i18n, réseau ou store).
+- [x] Amis pertinents affichés dans la page **Découverte** avec contact direct.
+- [x] Matching ajouté aux suggestions de contacts du chat quand un besoin est actif.
+- [x] Suggestions Albert et correspondances de compétences fusionnées sans doublon.
+- [x] Tests unitaires et E2E FR/EN du matching.
+
+### Historique et réindexation planifiée
+- [x] Historique local des exécutions (date, origine, périmètre, succès, échecs).
+- [x] Affichage et effacement de l'historique dans la page **Index**.
+- [x] Réindexation ciblée des seuls fichiers obsolètes ou non indexés.
+- [x] Réindexation planifiée opt-in au chargement, avec intervalle configurable.
+- [x] L'historique (y compris les exécutions manuelles) empêche deux réindexations trop proches.
+- [x] Aucune écriture Albert tant que l'option n'est pas activée explicitement.
+
 ### Expérience utilisateur
 - [x] Notifications non bloquantes à la place des `alert()`.
 - [x] Confirmations accessibles à la place de `confirm()`.
@@ -103,25 +118,25 @@ Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
 
 ## Prochaines étapes
 
-### P1 — Valeur immédiate
+### P1 — Valeur immédiate (terminé)
 
-#### 1. Matching compétences ↔ besoins
-- [ ] Calculer un score de correspondance entre le besoin actif et les compétences des amis.
-- [ ] Afficher les amis les plus pertinents dans la page **Découverte** et proposer de les contacter.
-- [ ] Proposer ce matching dans le chat lorsqu'un besoin actif est utilisé.
-- [ ] Extraire le scoring dans une fonction pure réutilisable (`src/services/matching.js`).
+#### 1. Matching compétences ↔ besoins — terminé
+- [x] Calculer un score de correspondance entre le besoin actif et les compétences des amis.
+- [x] Afficher les amis les plus pertinents dans la page **Découverte** et proposer de les contacter.
+- [x] Proposer ce matching dans le chat lorsqu'un besoin actif est utilisé.
+- [x] Extraire le scoring dans une fonction pure réutilisable (`src/services/matching.js`).
 **Faisabilité : élevée. Complexité : faible. Risque : faible (lecture seule).**
 
-#### 2. Historique des réindexations
-- [ ] Conserver les dernières exécutions (date, périmètre, succès, échecs).
-- [ ] Afficher l'historique dans la page **Index**.
-- [ ] Utiliser cet historique pour éviter deux réindexations trop rapprochées.
+#### 2. Historique des réindexations — terminé
+- [x] Conserver les dernières exécutions (date, périmètre, succès, échecs).
+- [x] Afficher l'historique dans la page **Index**.
+- [x] Utiliser cet historique pour éviter deux réindexations trop rapprochées.
 **Faisabilité : élevée. Complexité : faible.**
 
-#### 3. Réindexation planifiée (opt-in)
-- [ ] Réindexer au chargement si l'index est obsolète depuis un délai configurable.
-- [ ] Ajouter un réglage explicite d'activation et de fréquence.
-- [ ] Respecter l'historique pour ne pas réindexer deux fois la même période.
+#### 3. Réindexation planifiée (opt-in) — terminé
+- [x] Réindexer au chargement si l'index est obsolète depuis un délai configurable.
+- [x] Ajouter un réglage explicite d'activation et de fréquence.
+- [x] Respecter l'historique pour ne pas réindexer deux fois la même période.
 **Faisabilité : élevée. Complexité : moyenne.** Écritures Albert : doit rester
 désactivable.
 
@@ -186,10 +201,11 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Matching compétences ↔ besoins** — valeur immédiate, lecture seule, réutilisable.
-2. **Historique des réindexations** — observabilité avant automatisation.
-3. **Réindexation planifiée opt-in** — fraîcheur du RAG sans écriture surprise.
-4. **Modération légère** — avant une ouverture plus large du réseau.
-5. **Multi-Pod** — changer de Pod et comparer les corpus.
-6. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
-7. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
+1. **Modération légère** — avant une ouverture plus large du réseau.
+2. **Multi-Pod** — changer de Pod et comparer les corpus.
+3. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
+4. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
+5. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+
+Le P1 (matching, historique et réindexation planifiée) est terminé et couvert
+par des tests unitaires et E2E.

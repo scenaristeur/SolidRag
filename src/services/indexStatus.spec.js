@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   computeIndexStatus,
   filterFilesForFolder,
-  hashContent
+  hashContent,
+  isStaleStatus
 } from './indexStatus'
 
 function seconds (iso) {
@@ -180,6 +181,13 @@ describe('computeIndexStatus', () => {
 
     expect(status.files[0].status).toBe('outdated')
     expect(status.files[0].reason).toBe('content-changed')
+  })
+
+  it('identifie les fichiers à réindexer quand le mode ciblé est actif', () => {
+    expect(isStaleStatus('outdated')).toBe(true)
+    expect(isStaleStatus('missing')).toBe(true)
+    expect(isStaleStatus('up-to-date')).toBe(false)
+    expect(isStaleStatus('unknown')).toBe(false)
   })
 
   it('filtre les fichiers d’un sous-dossier', () => {

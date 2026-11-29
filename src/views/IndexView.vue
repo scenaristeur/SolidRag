@@ -65,6 +65,32 @@
             {{ $t('index.deepCheck') }}
           </label>
 
+          <fieldset class="schedule-settings">
+            <legend>{{ $t('index.schedule.title') }}</legend>
+            <label class="schedule-toggle">
+              <input
+                v-model="scheduleSettings.enabled"
+                type="checkbox"
+                :disabled="loading || reindexing"
+                @change="saveSchedule"
+              />
+              {{ $t('index.schedule.enabled') }}
+            </label>
+            <label class="schedule-interval">
+              {{ $t('index.schedule.interval') }}
+              <input
+                v-model.number="scheduleSettings.intervalMinutes"
+                type="number"
+                min="15"
+                max="10080"
+                step="15"
+                :disabled="!scheduleSettings.enabled || loading || reindexing"
+                @input="saveSchedule"
+              />
+            </label>
+            <p class="hint">{{ $t('index.schedule.hint') }}</p>
+          </fieldset>
+
           <div class="folder-reindex">
             <select
               v-model="selectedFolder"
@@ -101,6 +127,42 @@
         <p v-if="lastRun" class="hint">
           {{ $t('index.lastRun', { date: formatDate(lastRun) }) }}
         </p>
+
+        <section class="history-section">
+          <div class="history-header">
+            <h3 class="section-title">{{ $t('index.history.title') }}</h3>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline"
+              :disabled="history.length === 0 || loading || reindexing"
+              @click="clearHistory"
+            >
+              {{ $t('index.history.clear') }}
+            </button>
+          </div>
+          <p v-if="history.length === 0" class="empty-state">
+            {{ $t('index.history.empty') }}
+          </p>
+          <ul v-else class="history-list">
+            <li
+              v-for="(entry, index) in history"
+              :key="`${entry.at}-${index}`"
+              class="history-entry"
+            >
+              <span class="history-date">{{ formatDate(entry.at) }}</span>
+              <span class="history-trigger">
+                {{ $t(`index.history.trigger.${entry.trigger}`) }}
+              </span>
+              <span class="history-scope">{{ historyScope(entry) }}</span>
+              <span class="history-result">
+                {{ $t('index.history.result', {
+                  reindexed: entry.reindexed,
+                  failed: entry.failed
+                }) }}
+              </span>
+            </li>
+          </ul>
+        </section>
 
         <h3 class="section-title">{{ $t('index.files.title') }}</h3>
         <p v-if="status.files.length === 0" class="empty-state">
@@ -159,6 +221,14 @@ import {
   reindexPublicFolder
 } from '../services/indexStatus'
 import { getUserFacingError } from '../utils/errors'
+import { confirmAction } from '../services/confirm'
+import {
+  clearReindexHistory,
+  getReindexSettings,
+  readReindexHistory,
+  saveReindexSettings,
+  shouldRunScheduledReindex
+} from '../services/reindexHistory'
 import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '../services/notifications'
 
 export default {
@@ -184,6 +254,8 @@ export default {
       error: '',
       lastRun: '',
       deepCheck: true,
+      history: [],
+      scheduleSettings: getReindexSettings(),
       selectedFolder: '',
       progressCurrent: 0,
       progressTotal: 0
@@ -235,31 +307,82 @@ export default {
     }
   },
   mounted () {
+    this.history = readReindexHistory()
+    this.scheduleSettings = getReindexSettings()
     if (this.isLoggedIn) this.loadStatus()
   },
   methods: {
     friendlyError (error) {
       return getUserFacingError(error, this.$t)
     },
-    async loadStatus () {
+    async loadStatus (options = {}) {
+      const allowScheduled = options.allowScheduled !== false
       this.loading = true
       this.error = ''
+      this.history = readReindexHistory()
       try {
-        this.status = await getPublicIndexStatus({
+        const status = await getPublicIndexStatus({
           deepCheck: this.deepCheck
         })
+        this.status = status
         if (
           this.selectedFolder &&
           !this.folders.some((folder) => folder.url === this.selectedFolder)
         ) {
           this.selectedFolder = ''
         }
+
+        if (allowScheduled && await this.maybeRunScheduledReindex(status)) return
         this.lastRun = new Date().toISOString()
       } catch (error) {
         console.error('Chargement de l\'état de l\'index impossible :', error)
         this.error = this.$t('index.loadError', { error: this.friendlyError(error) })
       } finally {
         this.loading = false
+      }
+    },
+    saveSchedule () {
+      this.scheduleSettings = saveReindexSettings(this.scheduleSettings)
+    },
+    async maybeRunScheduledReindex (status) {
+      if (!shouldRunScheduledReindex({
+        status,
+        settings: this.scheduleSettings,
+        history: this.history
+      })) {
+        return false
+      }
+
+      await this.runScheduledReindex()
+      return true
+    },
+    async runScheduledReindex () {
+      this.reindexing = true
+      this.progressCurrent = 0
+      this.progressTotal = this.status.counts.outdated + this.status.counts.missing
+      try {
+        const result = await reindexPublicFolder({
+          trigger: 'scheduled',
+          onlyStale: true,
+          onProgress: ({ current, total }) => {
+            this.progressCurrent = current
+            this.progressTotal = total
+          }
+        })
+
+        this.status = result.status
+        this.history = readReindexHistory()
+        this.lastRun = new Date().toISOString()
+        notifySuccess(this.$t('index.autoReindexSuccess', {
+          count: result.reindexed
+        }))
+      } catch (error) {
+        console.error('Réindexation planifiée impossible :', error)
+        notifyError(this.$t('index.reindexError', {
+          error: this.friendlyError(error)
+        }))
+      } finally {
+        this.reindexing = false
       }
     },
     async reindexAll () {
@@ -274,6 +397,7 @@ export default {
       this.progressTotal = indexable.length
       try {
         const result = await reindexPublicFolder({
+          trigger: 'manual',
           onProgress: ({ current, total }) => {
             this.progressCurrent = current
             this.progressTotal = total
@@ -281,6 +405,7 @@ export default {
         })
 
         this.status = result.status
+        this.history = readReindexHistory()
         this.lastRun = new Date().toISOString()
 
         if (result.failed > 0) {
@@ -322,6 +447,7 @@ export default {
       try {
         const result = await reindexPublicFolder({
           folderUrl: this.selectedFolder,
+          trigger: 'manual',
           onProgress: ({ current, total }) => {
             this.progressCurrent = current
             this.progressTotal = total
@@ -329,6 +455,7 @@ export default {
         })
 
         this.status = result.status
+        this.history = readReindexHistory()
         this.lastRun = new Date().toISOString()
 
         if (result.failed > 0) {
@@ -355,7 +482,8 @@ export default {
       this.reindexing = true
       try {
         await reindexPublicFile(file)
-        await this.loadStatus()
+        this.history = readReindexHistory()
+        await this.loadStatus({ allowScheduled: false })
         notifySuccess(this.$t('index.reindexSuccess', { count: 1 }))
       } catch (error) {
         console.error(`Réindexation de ${file.name} impossible :`, error)
@@ -365,6 +493,29 @@ export default {
       } finally {
         this.reindexing = false
       }
+    },
+    async clearHistory () {
+      const confirmed = await confirmAction({
+        title: this.$t('index.history.clear'),
+        message: this.$t('index.history.title'),
+        confirmLabel: this.$t('index.history.clear'),
+        cancelLabel: this.$t('common.cancel'),
+        danger: true
+      })
+      if (!confirmed) return
+
+      this.history = clearReindexHistory()
+      notifySuccess(this.$t('index.history.cleared'))
+    },
+    historyScope (entry) {
+      if (!entry.folderUrl) return this.$t('index.history.root')
+      const folder = this.folders.find(
+        (item) => item.url === entry.folderUrl ||
+          item.url === `${entry.folderUrl.replace(/\/$/, '')}/`
+      )
+      const label = folder?.label ||
+        entry.folderUrl.replace(this.status.publicUrl || '', '').replace(/\/$/, '')
+      return this.$t('index.history.folder', { folder: label || entry.folderUrl })
     },
     statusLabel (status) {
       return this.$t(`index.status.${status}`)
@@ -499,6 +650,93 @@ export default {
 
 .summary-card.neutral {
   border-left: 4px solid #607d8b;
+}
+
+.schedule-settings {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.schedule-settings legend {
+  padding: 0 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.schedule-settings .hint {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.schedule-toggle,
+.schedule-interval {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.schedule-interval input {
+  width: 5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #cfd8dc;
+  border-radius: 6px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+.history-section {
+  margin: 1.5rem 0;
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.history-header .section-title {
+  margin: 0;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.history-entry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.25rem 0.75rem;
+  background: #ffffff;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.history-trigger {
+  font-weight: 600;
+}
+
+.history-scope,
+.history-result {
+  color: #6c757d;
 }
 
 .progress {
@@ -652,7 +890,9 @@ export default {
 }
 
 [data-theme="dark"] .summary-card,
-[data-theme="dark"] .file-row {
+[data-theme="dark"] .file-row,
+[data-theme="dark"] .schedule-settings,
+[data-theme="dark"] .history-entry {
   background: #1e1e1e;
   border-color: #3a3a3a;
   color: #e6e6e6;
@@ -660,8 +900,16 @@ export default {
 
 [data-theme="dark"] .summary-card span,
 [data-theme="dark"] .file-path,
-[data-theme="dark"] .file-meta {
+[data-theme="dark"] .file-meta,
+[data-theme="dark"] .history-scope,
+[data-theme="dark"] .history-result {
   color: #a8a8a8;
+}
+
+[data-theme="dark"] .schedule-interval input {
+  background: #262626;
+  color: #e6e6e6;
+  border-color: #3a3a3a;
 }
 
 [data-theme="dark"] .progress-track {

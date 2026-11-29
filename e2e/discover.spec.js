@@ -55,6 +55,32 @@ test.describe('Découverte des amis Solid', () => {
     await expect(page.locator('.resource-card')).toHaveCount(1)
   })
 
+  test('propose les amis dont les compétences correspondent au besoin actif', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('solid-active-need', JSON.stringify({
+        id: 99,
+        text: 'Je cherche un développeur JavaScript et Solid',
+        shared: false
+      }))
+    })
+
+    await loginAndOpenDiscovery(page)
+
+    await expect(page.getByRole('heading', {
+      name: 'Amis correspondant à votre besoin actif'
+    })).toBeVisible()
+
+    const match = page.locator('.suggested-friend', { hasText: 'Bob Martin' })
+    await expect(match).toContainText('JavaScript')
+    await expect(match).toContainText('Solid')
+
+    await match.getByRole('button', { name: 'Contacter' }).click()
+    await expect(page.getByRole('heading', {
+      level: 2,
+      name: 'Contacter Bob Martin'
+    })).toBeVisible()
+  })
+
   test('utilise un besoin d\'ami comme besoin actif du chat', async ({ page }) => {
     await loginAndOpenDiscovery(page)
 

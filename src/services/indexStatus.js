@@ -17,6 +17,7 @@ import {
   SHARED_MARKDOWN_FILENAME,
   SHARED_NEEDS_ALBERT_FILENAME
 } from './needs'
+import { recordReindexRun } from './reindexHistory'
 
 const INDEXABLE_RE = /\.(md|markdown|txt|html)$/i
 const MAX_DEPTH = 4
@@ -191,6 +192,15 @@ export function filterFilesForFolder (files = [], folderUrl = '') {
   if (!folderUrl) return files
   const base = folderUrl.endsWith('/') ? folderUrl : `${folderUrl}/`
   return files.filter((file) => file.url.startsWith(base))
+}
+
+/**
+ * Vrai pour un fichier qui doit être réindexé par une exécution ciblée.
+ * @param {string} status
+ * @returns {boolean}
+ */
+export function isStaleStatus (status) {
+  return status === 'outdated' || status === 'missing'
 }
 
 function compareFile (file, document, cachedHash, contentHash) {
@@ -387,14 +397,7 @@ export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
   return status
 }
 
-/**
- * Réindexe un fichier du dossier public.
- * @param {object} file
- * @returns {Promise<object|null>}
- */
-export async function reindexPublicFile (file) {
-  if (!file || !INDEXABLE_RE.test(file.name)) return null
-
+async function doReindexPublicFile (file) {
   const content = await readFileInPod(file.url)
 
   if (file.url.endsWith(`/public/${SHARED_MARKDOWN_FILENAME}`)) {
@@ -437,16 +440,60 @@ export async function reindexPublicFile (file) {
 }
 
 /**
+ * Réindexe un fichier du dossier public et consigne l'exécution.
+ * @param {object} file
+ * @param {object} [options]
+ * @param {boolean} [options.recordHistory]
+ * @param {'manual'|'scheduled'} [options.trigger]
+ * @returns {Promise<object|null>}
+ */
+export async function reindexPublicFile (
+  file,
+  { recordHistory = true, trigger = 'manual' } = {}
+) {
+  if (!file || !INDEXABLE_RE.test(file.name)) return null
+
+  let failed = 0
+  try {
+    return await doReindexPublicFile(file)
+  } catch (error) {
+    failed = 1
+    throw error
+  } finally {
+    if (recordHistory) {
+      recordReindexRun({
+        trigger,
+        folderUrl: file.containerUrl || '',
+        total: 1,
+        reindexed: failed ? 0 : 1,
+        failed,
+        staleCount: failed ? 0 : 1
+      })
+    }
+  }
+}
+
+/**
  * Réindexe tout le dossier public ou un sous-dossier.
  * @param {object} [options]
  * @param {string} [options.folderUrl] Sous-dossier à réindexer.
+ * @param {boolean} [options.onlyStale] Ne réindexer que les fichiers obsolètes ou non indexés.
+ * @param {'manual'|'scheduled'} [options.trigger] Origine de l'exécution.
  * @param {(progress: object) => void} [options.onProgress]
- * @returns {Promise<{ total: number, reindexed: number, failed: number, status: object, folderUrl: string }>}
+ * @returns {Promise<{ total: number, reindexed: number, failed: number, staleCount: number, status: object, folderUrl: string }>}
  */
-export async function reindexPublicFolder ({ folderUrl = '', onProgress } = {}) {
+export async function reindexPublicFolder ({
+  folderUrl = '',
+  onlyStale = false,
+  trigger = 'manual',
+  onProgress
+} = {}) {
   const initial = await getPublicIndexStatus({ deepCheck: false })
   const scopedFiles = filterFilesForFolder(initial.files, folderUrl)
-  const files = scopedFiles.filter((file) => file.status !== 'empty')
+  const files = scopedFiles.filter((file) =>
+    file.status !== 'empty' && (!onlyStale || isStaleStatus(file.status))
+  )
+  const staleCount = files.filter((file) => isStaleStatus(file.status)).length
 
   let reindexed = 0
   let failed = 0
@@ -454,7 +501,7 @@ export async function reindexPublicFolder ({ folderUrl = '', onProgress } = {}) 
   for (let index = 0; index < files.length; index++) {
     const file = files[index]
     try {
-      await reindexPublicFile(file)
+      await reindexPublicFile(file, { recordHistory: false, trigger })
       reindexed++
       onProgress?.({
         current: index + 1,
@@ -475,11 +522,21 @@ export async function reindexPublicFolder ({ folderUrl = '', onProgress } = {}) 
     }
   }
 
+  recordReindexRun({
+    trigger,
+    folderUrl,
+    total: files.length,
+    reindexed,
+    failed,
+    staleCount
+  })
+
   const status = await getPublicIndexStatus()
   return {
     total: files.length,
     reindexed,
     failed,
+    staleCount,
     status,
     folderUrl
   }
@@ -490,6 +547,7 @@ export default {
   getIndexedDocuments,
   hashContent,
   filterFilesForFolder,
+  isStaleStatus,
   computeIndexStatus,
   getPublicIndexStatus,
   reindexPublicFile,

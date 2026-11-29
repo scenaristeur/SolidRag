@@ -376,7 +376,9 @@ export const messages = {
         error: 'Impossible de charger les suggestions : {error}',
         reasonDocuments: 'Des documents en lien avec votre besoin.',
         reasonNeeds: 'Un besoin partagé en lien avec le vôtre.',
-        reasonBoth: 'Des documents et un besoin en lien avec votre besoin.'
+        reasonBoth: 'Des documents et un besoin en lien avec votre besoin.',
+        reasonSkills: 'Compétences correspondantes : {skills}.',
+        skills: 'Compétences : {skills}'
       },
       question: 'Votre question',
       questionPlaceholder: 'Posez votre question...',
@@ -445,6 +447,11 @@ export const messages = {
       noFriendsHint: 'Ajoutez des WebID avec foaf:knows dans votre profil ({webId}) pour découvrir leurs besoins et ressources publiques.',
       friendsTitle: 'Amis ({count})',
       friendCounts: '{needs} besoin(s) · {resources} ressource(s)',
+      matchingTitle: 'Amis correspondant à votre besoin actif',
+      matchingNeed: 'Besoin actif : {need}',
+      noMatching: 'Aucun ami déclaré ne correspond à ce besoin.',
+      matchSkills: 'Compétences correspondantes : {skills}',
+      openInChat: 'Voir dans le chat',
       skillsLabel: 'Compétences :',
       mySkills: 'Mes compétences :',
       friendLabel: 'WebID de l’ami',
@@ -526,6 +533,26 @@ export const messages = {
       reindexFolderSuccess: '{count} fichier(s) réindexé(s) dans {folder}.',
       folderEmpty: 'Aucun fichier indexable dans ce dossier.',
       deepCheck: 'Vérifier le contenu par hash',
+      schedule: {
+        title: 'Réindexation planifiée (opt-in)',
+        enabled: 'Réindexer au chargement si l’index est obsolète',
+        interval: 'Intervalle minimal (minutes)',
+        hint: 'Désactivée par défaut. Respecte l’historique : aucune réindexation avant la fin de l’intervalle.'
+      },
+      history: {
+        title: 'Historique des réindexations',
+        empty: 'Aucune réindexation enregistrée.',
+        clear: 'Effacer l’historique',
+        cleared: 'Historique des réindexations effacé.',
+        trigger: {
+          manual: 'Manuelle',
+          scheduled: 'Planifiée'
+        },
+        root: 'Dossier public',
+        folder: 'Dossier : {folder}',
+        result: '{reindexed} fichier(s) réindexé(s), {failed} échec(s)'
+      },
+      autoReindexSuccess: 'Index obsolète : {count} fichier(s) réindexé(s) automatiquement.',
       folder: {
         label: 'Dossier à réindexer',
         choose: 'Choisir un dossier…',
@@ -1014,7 +1041,9 @@ export const messages = {
         error: 'Unable to load suggestions: {error}',
         reasonDocuments: 'Documents related to your need.',
         reasonNeeds: 'A shared need related to yours.',
-        reasonBoth: 'Documents and a need related to yours.'
+        reasonBoth: 'Documents and a need related to yours.',
+        reasonSkills: 'Matching skills: {skills}.',
+        skills: 'Skills: {skills}'
       },
       question: 'Your question',
       questionPlaceholder: 'Ask your question...',
@@ -1083,6 +1112,11 @@ export const messages = {
       noFriendsHint: 'Add WebIDs with foaf:knows in your profile ({webId}) to discover their public needs and resources.',
       friendsTitle: 'Friends ({count})',
       friendCounts: '{needs} need(s) · {resources} resource(s)',
+      matchingTitle: 'Friends matching your active need',
+      matchingNeed: 'Active need: {need}',
+      noMatching: 'No declared friend matches this need.',
+      matchSkills: 'Matching skills: {skills}',
+      openInChat: 'View in chat',
       skillsLabel: 'Skills:',
       mySkills: 'My skills:',
       friendLabel: 'Friend WebID',
@@ -1164,6 +1198,26 @@ export const messages = {
       reindexFolderSuccess: '{count} file(s) reindexed in {folder}.',
       folderEmpty: 'No indexable file in this folder.',
       deepCheck: 'Verify content by hash',
+      schedule: {
+        title: 'Scheduled reindexing (opt-in)',
+        enabled: 'Reindex on load when the index is stale',
+        interval: 'Minimum interval (minutes)',
+        hint: 'Disabled by default. Respects history: no reindexing before the interval ends.'
+      },
+      history: {
+        title: 'Reindexing history',
+        empty: 'No reindexing recorded.',
+        clear: 'Clear history',
+        cleared: 'Reindexing history cleared.',
+        trigger: {
+          manual: 'Manual',
+          scheduled: 'Scheduled'
+        },
+        root: 'Public folder',
+        folder: 'Folder: {folder}',
+        result: '{reindexed} file(s) reindexed, {failed} failed'
+      },
+      autoReindexSuccess: 'Stale index: {count} file(s) reindexed automatically.',
       folder: {
         label: 'Folder to reindex',
         choose: 'Choose a folder…',

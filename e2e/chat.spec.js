@@ -226,6 +226,42 @@ test.describe('Chat RAG avec Albert', () => {
     await page.getByRole('button', { name: 'Annuler' }).click()
   })
 
+  test('suggère un ami par compétences depuis le besoin actif', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('solid-active-need', JSON.stringify({
+        id: 99,
+        text: 'Je cherche un développeur JavaScript et Solid',
+        shared: false
+      }))
+    })
+    await page.route('**/v1/search', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [] })
+    }))
+
+    await page.goto('/pod')
+    await page.getByRole('button', { name: 'Se connecter avec Solid' }).click()
+    await expect(page.getByText('Connecté en tant que : https://alice.example.com/profile/card#me'))
+      .toBeVisible({ timeout: 5000 })
+
+    await page.locator('header nav').getByRole('link', { name: 'Découverte' }).click()
+    await expect(page.getByRole('heading', {
+      name: 'Amis correspondant à votre besoin actif'
+    })).toBeVisible()
+
+    await page.locator('.suggested-friend', { hasText: 'Bob Martin' })
+      .getByRole('button', { name: 'Voir dans le chat' })
+      .click()
+    await expect(page).toHaveURL(/\/chat$/)
+
+    await page.getByRole('button', { name: 'Suggérer des contacts' }).click()
+    const suggestion = page.locator('.suggestion-card', { hasText: 'Bob Martin' })
+    await expect(suggestion).toBeVisible()
+    await expect(suggestion.locator('.suggestion-skills')).toContainText('JavaScript')
+    await expect(suggestion.locator('.hint')).toContainText('Compétences correspondantes')
+  })
+
   test('résout et mémorise la collection Albert', async ({ page }) => {
     await page.route('**/v1/collections/ensure', (route) => route.fulfill({
       status: 200,

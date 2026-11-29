@@ -114,4 +114,44 @@ test.describe('État de l\'index Albert', () => {
       hasText: '1 fichier(s) réindexé(s) dans projets'
     })).toBeVisible({ timeout: 10000 })
   })
+
+  test('enregistre et efface l’historique des réindexations', async ({ page }) => {
+    await mockAlbert(page)
+    await login(page)
+    await page.goto('/index')
+
+    await expect(page.getByText('Aucune réindexation enregistrée.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Réindexer tout le dossier public' }).click()
+    await expect(page.locator('.toast', { hasText: '4 fichier(s) réindexé(s)' }))
+      .toBeVisible({ timeout: 10000 })
+
+    const entry = page.locator('.history-entry').first()
+    await expect(entry).toContainText('Manuelle')
+    await expect(entry).toContainText('4 fichier(s) réindexé(s), 0 échec(s)')
+
+    await page.getByRole('button', { name: 'Effacer l’historique' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await dialog.getByRole('button', { name: 'Effacer l’historique' }).click()
+    await expect(page.getByText('Aucune réindexation enregistrée.')).toBeVisible()
+  })
+
+  test('réindexe automatiquement les fichiers obsolètes quand l’option est activée', async ({ page }) => {
+    await mockAlbert(page)
+    await login(page)
+    await page.goto('/index')
+
+    await page.getByLabel('Réindexer au chargement si l’index est obsolète').check()
+    await page.getByLabel('Intervalle minimal (minutes)').fill('15')
+
+    await page.reload()
+
+    await expect(page.locator('.toast', {
+      hasText: 'Index obsolète : 3 fichier(s) réindexé(s) automatiquement.'
+    })).toBeVisible({ timeout: 10000 })
+
+    const entry = page.locator('.history-entry').first()
+    await expect(entry).toContainText('Planifiée')
+    await expect(entry).toContainText('3 fichier(s) réindexé(s), 0 échec(s)')
+  })
 })
