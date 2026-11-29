@@ -1,7 +1,8 @@
 # Backlog
 
-Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort.
-La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
+Légende : **P0** = critique, **P1** = forte valeur, **P2** = confort,
+**P3** = conditionnel. La faisabilité est indiquée pour un déploiement Solid réel
+(hors mock).
 
 ## Terminé récemment
 
@@ -69,11 +70,13 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Gestion des conflits d'écriture (nouvelle tentative sur ETag obsolète).
 
 ### État de l'index Albert
-- [x] Liste des fichiers indexables du dossier public.
+- [x] Liste des fichiers indexables du dossier public, y compris les sous-dossiers.
 - [x] Statut à jour / obsolète / non indexé / vide / à vérifier.
-- [x] Comparaison de la date Pod et de la date Albert (la taille Albert n'est pas comparable).
+- [x] Comparaison par hash du contenu (cache local), avec repli sur les dates Pod/Albert.
+- [x] La taille Albert n'est pas comparable à la taille du fichier Pod.
 - [x] Seuls les fichiers du dossier public sont affichés.
-- [x] Réindexation individuelle et complète du dossier public.
+- [x] Réindexation individuelle, par sous-dossier ou complète du dossier public.
+- [x] Option de vérification approfondie par hash, activée par défaut.
 - [x] Progression et résumé des succès / échecs.
 
 ### Cohérence du Pod
@@ -98,40 +101,69 @@ La faisabilité est indiquée pour un déploiement Solid réel (hors mock).
 - [x] Architecture détaillée dans `docs/ARCHITECTURE.md` (flux, contrats, configuration).
 - [x] Guide de réutilisation dans `docs/REUSE.md` (briques, exemples, checklist).
 
-## Prochaines étapes — P1
+## Prochaines étapes
 
-### 1. Index Albert avancé
-- [ ] Réindexation planifiée (à l'ouverture ou périodique).
-- [x] Réindexation d'un sous-dossier uniquement.
-- [x] Comparaison fine du contenu (hash) plutôt que la seule date.
-- [ ] Historique des réindexations.
-**Faisabilité : élevée. Complexité : moyenne.**
+### P1 — Valeur immédiate
 
-### 2. Mode hors ligne avancé
-- [ ] Mise en cache des listes et documents récents.
-- [ ] File d'attente des écritures hors ligne.
-**Faisabilité : moyenne. Complexité : élevée.** Les conflits d'écriture Solid
-doivent être gérés explicitement.
+#### 1. Matching compétences ↔ besoins
+- [ ] Calculer un score de correspondance entre le besoin actif et les compétences des amis.
+- [ ] Afficher les amis les plus pertinents dans la page **Découverte** et proposer de les contacter.
+- [ ] Proposer ce matching dans le chat lorsqu'un besoin actif est utilisé.
+- [ ] Extraire le scoring dans une fonction pure réutilisable (`src/services/matching.js`).
+**Faisabilité : élevée. Complexité : faible. Risque : faible (lecture seule).**
 
-### 3. Multi-Pod / multi-compte
+#### 2. Historique des réindexations
+- [ ] Conserver les dernières exécutions (date, périmètre, succès, échecs).
+- [ ] Afficher l'historique dans la page **Index**.
+- [ ] Utiliser cet historique pour éviter deux réindexations trop rapprochées.
+**Faisabilité : élevée. Complexité : faible.**
+
+#### 3. Réindexation planifiée (opt-in)
+- [ ] Réindexer au chargement si l'index est obsolète depuis un délai configurable.
+- [ ] Ajouter un réglage explicite d'activation et de fréquence.
+- [ ] Respecter l'historique pour ne pas réindexer deux fois la même période.
+**Faisabilité : élevée. Complexité : moyenne.** Écritures Albert : doit rester
+désactivable.
+
+### P2 — Ouverture et échelle
+
+#### 4. Modération légère
+- [ ] Bloquer un expéditeur (filtre local des inbox).
+- [ ] Signaler un message.
+- [ ] Limiter la taille des messages et le nombre de messages par fenêtre.
+**Faisabilité : moyenne. Complexité : moyenne.** Dépend des ACL et des
+politiques du fournisseur de Pod.
+
+#### 5. Multi-Pod / multi-compte
 - [ ] Changer de Pod sans perdre les besoins locaux.
 - [ ] Comparer les documents de plusieurs Pods.
 **Faisabilité : élevée. Complexité : moyenne.**
 
-### 4. Nouvelles langues
+### Quick wins
+
+#### 6. Nouvelles langues
 - [ ] Ajouter l'espagnol, l'allemand, etc. via `src/i18n/messages.js`.
-**Faisabilité : élevée. Complexité : faible.**
+**Faisabilité : élevée. Complexité : faible.** Peu de valeur stratégique mais
+très faible risque.
 
-### 5. Sécurité et modération
-- [ ] Bloquer un expéditeur (filtre local des inbox).
-- [ ] Signaler un message.
-- [ ] Limiter la taille des messages et le rate limiting côté Pod.
-**Faisabilité : moyenne. Complexité : moyenne.** Dépend des ACL et des
-politiques du fournisseur de Pod.
+### P3 — Conditionnel
 
-### 6. Notifications email
-**Hors périmètre actuel.** Nécessite un service serveur avec consentement et
-stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
+#### 7. Mode hors ligne avancé
+- [ ] Mise en cache des listes et documents récents.
+- [ ] File d'attente des écritures hors ligne.
+**Faisabilité : moyenne. Complexité : élevée.** Conflits d'écriture Solid à
+gérer explicitement. À faire seulement si l'usage mobile le demande.
+
+#### 8. Signature LD / authenticité des messages
+- [ ] Vérifier cryptographiquement l'expéditeur d'un message.
+**Faisabilité : moyenne. Complexité : élevée.** Utile surtout si le réseau
+s'ouvre à des inconnus.
+
+### Hors périmètre
+
+#### 9. Notifications email
+Nécessite un service serveur avec consentement et stockage d'adresses email.
+À éviter tant que le modèle reste 100 % Solid.
 
 ## Contraintes du réseau d'échanges
 
@@ -143,7 +175,7 @@ stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
   du support du serveur Solid.
 - **Identité** : l'expéditeur est déclaré dans le message, mais l'authenticité
   repose sur la signature/les ACL du Pod. Une vérification cryptographique
-  (signature LD) serait une évolution P2.
+  (signature LD) serait une évolution P3.
 - **Anti-spam** : à traiter côté Pod (rate limiting, listes de blocage) ou via
   un service de modération.
 - **WAC/ACP** : le partage ciblé dépend du modèle de contrôle d'accès du Pod.
@@ -154,8 +186,10 @@ stockage d'adresses email. À éviter tant que le modèle reste 100 % Solid.
 
 ## Prochaines priorités recommandées
 
-1. **Index Albert avancé** — réindexation planifiée et par sous-dossier.
-2. **Mode hors ligne** — cache et file d'attente.
-3. **Multi-Pod** — changer de Pod et comparer les corpus.
-4. **Nouvelles langues** — espagnol, allemand, etc.
-5. **Modération** — blocage, signalement, rate limiting.
+1. **Matching compétences ↔ besoins** — valeur immédiate, lecture seule, réutilisable.
+2. **Historique des réindexations** — observabilité avant automatisation.
+3. **Réindexation planifiée opt-in** — fraîcheur du RAG sans écriture surprise.
+4. **Modération légère** — avant une ouverture plus large du réseau.
+5. **Multi-Pod** — changer de Pod et comparer les corpus.
+6. **Nouvelles langues** — quick win, à faire quand le cœur est stabilisé.
+7. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
