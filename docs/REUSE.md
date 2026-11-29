@@ -26,8 +26,9 @@ résultats.
 | Brique | Fichiers | Dépendances npm | Particularités |
 |---|---|---|---|
 | Proxy Albert | `server/index.js`, `server/rerank.js` | `express`, `cors`, `helmet`, `express-rate-limit`, `dotenv`, `axios` | Node, variables sans `VITE_` |
-| Accès Pod | `src/services/solid.js` | `@inrupt/solid-client`, `@inrupt/solid-client-authn-browser`, `vue-i18n` | Navigateur, `window`, `sessionStorage` |
+| Accès Pod | `src/services/solid.js` | `@inrupt/solid-client`, `@inrupt/solid-client-authn-browser`, `vue-i18n`, `offline.js` | Navigateur, `window`, `sessionStorage` |
 | Comptes Solid | `src/services/accounts.js` | `localStorage` | Liste des WebID et compte actif, sans toucher aux besoins personnels |
+| Mode hors ligne | `src/services/offline.js` | `localStorage`, `navigator` | Aucune dépendance Vue/i18n/solid : le rejeu reçoit un `executor` |
 | Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
 | Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
 | Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
@@ -312,6 +313,51 @@ Règles à conserver :
   fichiers et les suggestions ;
 - en mode mock, seuls les comptes connus de `MOCK_ACCOUNTS` sont sélectionnables.
 
+### 3.10 Réutiliser le mode hors ligne
+
+```js
+import {
+  setOfflineEnabled,
+  getOfflineStatus,
+  cacheText,
+  enqueueOfflineWrite,
+  replayOfflineWrites
+} from './services/offline'
+
+setOfflineEnabled(true) // opt-in explicite, désactivé par défaut
+
+// Mise en cache d'une lecture (le service solid.js le fait déjà).
+cacheText(webId, url, content, 'text/markdown')
+
+// File d'attente d'une écriture, avec empreinte de la version de référence.
+enqueueOfflineWrite(webId, {
+  type: 'writeText',
+  url,
+  content: 'Nouveau contenu',
+  base: fingerprintAncienContenu
+})
+
+// Rejeu manuel au retour du réseau. L'executor est fourni par l'hôte :
+// readFingerprint() compare la version distante, apply() écrit réellement.
+const summary = await replayOfflineWrites(webId, {
+  readFingerprint: async (operation) => lireEmpreinteDistante(operation.url),
+  apply: async (operation) => ecrireSurLePod(operation)
+})
+// summary.conflicts contient les écritures dont la base a changé.
+```
+
+Règles à conserver :
+
+- activation **opt-in** (`solid-offline-enabled`), jamais par défaut ;
+- cache et file séparés par WebID (`solid-offline-cache-v1`,
+  `solid-offline-queue-v1`), vidés lors d'un changement de compte ;
+- ne jamais mettre en cache les lectures publiques d'un autre Pod ;
+- limiter le cache (7 jours, 40 conteneurs, 80 documents, 512 Ko par binaire) ;
+- ne résoudre aucun conflit automatiquement : l'utilisateur choisit de forcer
+  l'écriture ou de conserver la version distante ;
+- adapter `getStorage()` / `navigator.onLine` si l'hôte n'utilise pas le
+  navigateur ; fournir un `executor` reconnecté au Pod de l'hôte pour le rejeu.
+
 ## 4. Points d’extension
 
 | Besoin | Où intervenir |
@@ -342,6 +388,8 @@ Règles à conserver :
 - [ ] Garder le blocage et les signalements locaux ; ne pas les présenter comme
       une modération serveur.
 - [ ] Laisser la réindexation planifiée désactivée par défaut (opt-in explicite).
+- [ ] Laisser le mode hors ligne désactivé par défaut, isoler cache et file par
+      WebID et ne jamais résoudre les conflits automatiquement.
 - [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
       parseur compatible.
 - [ ] Adapter les sélecteurs de tests si l’UI change (`entry-row`, `entry-item`,
@@ -358,6 +406,9 @@ Règles à conserver :
 - Ne pas présenter le blocage local d'un expéditeur comme une modification des
   ACL du Pod.
 - Ne pas déclencher de réindexation planifiée sans opt-in explicite.
+- Ne pas activer le mode hors ligne par défaut, ni mettre en cache les lectures
+  publiques d'un autre Pod, ni écraser une version distante modifiée sans
+  accord explicite de l'utilisateur.
 - Ne pas supprimer automatiquement les doublons détectés par l’analyse de
   cohérence.
 - Ne pas perdre le `fileName` Albert lors d’un renommage : prévoir une

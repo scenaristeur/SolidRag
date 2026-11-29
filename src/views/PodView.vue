@@ -56,6 +56,61 @@
           <p v-if="accountError" class="login-error">{{ accountError }}</p>
         </div>
 
+        <div class="offline-controls" role="group" :aria-label="$t('pod.offline.title')">
+          <label for="offlineEnabled" class="offline-toggle">
+            <input
+              id="offlineEnabled"
+              type="checkbox"
+              :checked="offlineStatus.enabled"
+              :disabled="isLoading"
+              @change="toggleOfflineMode"
+            />
+            {{ $t('pod.offline.enable') }}
+          </label>
+          <span class="offline-state" role="status">{{ offlineStateLabel }}</span>
+          <span class="offline-status" role="status">
+            {{ $t('pod.offline.status', {
+              containers: offlineStatus.cachedContainers,
+              documents: offlineStatus.cachedDocuments,
+              pending: offlineStatus.pending
+            }) }}
+          </span>
+          <p class="hint">{{ $t('pod.offline.hint') }}</p>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            :disabled="offlineSyncing || !offlineStatus.enabled || offlineStatus.networkOffline || offlineStatus.pending === 0"
+            @click="synchronizeOfflineWrites"
+          >
+            {{ offlineSyncing ? $t('pod.offline.syncing') : $t('pod.offline.sync') }}
+          </button>
+
+          <div v-if="offlineConflictList.length > 0" class="offline-conflicts" role="alert">
+            <p class="offline-conflicts-title">
+              {{ $t('pod.offline.conflicts', { count: offlineStatus.conflicts }) }}
+            </p>
+            <div v-for="conflict in offlineConflictList" :key="conflict.id" class="offline-conflict">
+              <span>{{ conflictLabel(conflict) }}</span>
+              <span class="conflict-reason">{{ conflictReason(conflict) }}</span>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline"
+                :disabled="offlineSyncing || offlineStatus.networkOffline"
+                @click="forceOfflineWrite(conflict.id)"
+              >
+                {{ $t('pod.offline.applyAnyway') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline"
+                @click="discardOfflineWrite(conflict.id)"
+              >
+                {{ $t('pod.offline.discard') }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <button @click="handleLogout" class="btn btn-outline">{{ $t('pod.logout') }}</button>
       </div>
 
@@ -672,11 +727,17 @@ import {
   listContainer,
   readFileInPod,
   readFileBlobInPod,
+  writeFileToPod,
   writeFileAtUrl,
   writeBlobAtUrl,
   deleteFileInPod,
   deleteContainerInPod,
-  ensureContainer
+  ensureContainer,
+  getOfflineStatus,
+  getPendingWrites,
+  removePendingWrite,
+  replayPendingOfflineWrites,
+  setOfflineEnabled
 } from '../services/solid'
 import { buildDocumentMarkdown, buildDocumentMetadata, parseDocumentMarkdown } from '../services/document'
 import { buildForkMarkdown, addForkUriToParentMarkdown } from '../services/fork'
@@ -731,6 +792,17 @@ export default {
       podError: '',
       selectedAccountWebId: '',
       accountError: '',
+      offlineStatus: {
+        enabled: false,
+        networkOffline: false,
+        active: false,
+        cachedContainers: 0,
+        cachedDocuments: 0,
+        pending: 0,
+        conflicts: 0
+      },
+      offlinePending: [],
+      offlineSyncing: false,
       showCreateFolderForm: false,
       showCreateMenu: false,
       showActionSheet: false,
@@ -793,6 +865,15 @@ export default {
   },
   computed: {
     ...mapGetters(['isLoggedIn', 'user']),
+    offlineConflictList () {
+      return this.offlinePending.filter((entry) => Boolean(entry.conflict))
+    },
+    offlineStateLabel () {
+      if (!this.offlineStatus.enabled) return this.$t('pod.offline.disabled')
+      return this.offlineStatus.active
+        ? this.$t('pod.offline.active')
+        : this.$t('pod.offline.online')
+    },
     availableAccounts () {
       const accounts = new Map()
 
@@ -1015,6 +1096,9 @@ export default {
   },
   async mounted () {
     this.webIdInput = import.meta.env.VITE_SOLID_WEB_ID || ''
+    window.addEventListener('online', this.handleNetworkChange)
+    window.addEventListener('offline', this.handleNetworkChange)
+    this.refreshOfflineStatus()
     const info = getSessionInfo()
     if (info.isLoggedIn && info.webId) {
       await this.login({ webId: info.webId })
@@ -1022,11 +1106,121 @@ export default {
     }
   },
   beforeUnmount () {
+    window.removeEventListener('online', this.handleNetworkChange)
+    window.removeEventListener('offline', this.handleNetworkChange)
     this.thumbnailRequestId++
     this.revokeThumbnails()
   },
   methods: {
     ...mapActions(['login', 'logout', 'switchAccount']),
+
+    refreshOfflineStatus () {
+      const webId = getSessionInfo()?.webId || ''
+      this.offlineStatus = getOfflineStatus(webId)
+      this.offlinePending = getPendingWrites(webId)
+    },
+
+    handleNetworkChange () {
+      this.refreshOfflineStatus()
+    },
+
+    toggleOfflineMode (event) {
+      setOfflineEnabled(event.target.checked)
+      this.refreshOfflineStatus()
+    },
+
+    async synchronizeOfflineWrites (options = {}) {
+      if (this.offlineSyncing || this.offlineStatus.networkOffline) return
+      this.offlineSyncing = true
+
+      try {
+        const summary = await replayPendingOfflineWrites(options)
+        this.refreshOfflineStatus()
+
+        if (summary.applied > 0) {
+          notifySuccess(this.$t('pod.offline.synced', { applied: summary.applied }))
+        }
+        if (summary.failed.length > 0) {
+          notifyWarning(this.$t('pod.offline.syncFailed', { failed: summary.failed.length }))
+        }
+        if (summary.conflicts.length > 0) {
+          notifyWarning(this.$t('pod.offline.conflicts', { count: summary.conflicts.length }))
+        }
+        if (summary.applied === 0 && summary.failed.length === 0 && summary.conflicts.length === 0) {
+          notifyInfo(this.$t('pod.offline.noPending'))
+        }
+      } catch (error) {
+        notifyError(this.friendlyError(error))
+      } finally {
+        this.offlineSyncing = false
+      }
+    },
+
+    async forceOfflineWrite (id) {
+      await this.synchronizeOfflineWrites({ forceIds: [id] })
+    },
+
+    discardOfflineWrite (id) {
+      removePendingWrite(getSessionInfo()?.webId || '', id)
+      this.refreshOfflineStatus()
+    },
+
+    conflictLabel (entry) {
+      const name = entry.filename || decodeURIComponent(
+        String(entry.url || '').split('/').filter(Boolean).pop() || entry.url || ''
+      )
+      const key = `pod.offline.operation.${entry.type}`
+      return this.$te(key) ? this.$t(key, { name }) : name
+    },
+
+    conflictReason (entry) {
+      const reason = entry.conflict?.reason
+      if (reason === 'remoteMissing') return this.$t('pod.offline.conflictMissing')
+      if (reason === 'applyFailed') {
+        return this.$t('pod.offline.conflictFailure', { error: entry.failure || '' })
+      }
+      if (entry.failure) {
+        return this.$t('pod.offline.conflictFailure', { error: entry.failure })
+      }
+      return this.$t('pod.offline.conflictRemote')
+    },
+
+    /** Exécute une écriture Pod et signale toute mise en file hors ligne. */
+    async trackPodWrite (operation) {
+      const webId = getSessionInfo()?.webId || ''
+      const before = getOfflineStatus(webId).pending
+      const result = await operation()
+      const after = getOfflineStatus(webId).pending
+      this.refreshOfflineStatus()
+      if (after > before) {
+        notifyInfo(this.$t('pod.offline.queuedNotice', { count: after - before }))
+      }
+      return result
+    },
+
+    writeText (...args) {
+      return this.trackPodWrite(() => writeFileAtUrl(...args))
+    },
+
+    writeBlob (...args) {
+      return this.trackPodWrite(() => writeBlobAtUrl(...args))
+    },
+
+    createFile (...args) {
+      return this.trackPodWrite(() => writeFileToPod(...args))
+    },
+
+    ensurePodContainer (...args) {
+      return this.trackPodWrite(() => ensureContainer(...args))
+    },
+
+    removeFile (...args) {
+      return this.trackPodWrite(() => deleteFileInPod(...args))
+    },
+
+    removeContainer (...args) {
+      return this.trackPodWrite(() => deleteContainerInPod(...args))
+    },
 
     friendlyError (error) {
       return getUserFacingError(error, this.$t)
@@ -1230,7 +1424,7 @@ export default {
     },
 
     async copyContainerRecursive (sourceUrl, targetUrl, copies = []) {
-      await ensureContainer(targetUrl)
+      await this.ensurePodContainer(targetUrl)
       const items = await listContainer(sourceUrl)
       const base = targetUrl.endsWith('/') ? targetUrl : `${targetUrl}/`
 
@@ -1254,11 +1448,11 @@ export default {
               : []
           })
 
-          await writeFileAtUrl(childUrl, newContent, 'text/markdown;charset=utf-8')
+          await this.writeText(childUrl, newContent, 'text/markdown;charset=utf-8')
           copies.push({ ...item, url: childUrl, oldUrl: item.url, newContent })
         } else {
           const blob = await readFileBlobInPod(item.url)
-          await writeBlobAtUrl(
+          await this.writeBlob(
             childUrl,
             blob,
             blob.type || 'application/octet-stream'
@@ -1381,7 +1575,7 @@ export default {
         }
 
         const copies = await this.copyContainerRecursive(folder.url, targetUrl)
-        await deleteContainerInPod(folder.url)
+        await this.removeContainer(folder.url)
 
         const { warning, info } = await this.reindexFolderCopies(copies)
 
@@ -1425,7 +1619,7 @@ export default {
           console.warn('Inventaire du dossier incomplet :', error.message)
         }
 
-        await deleteContainerInPod(folder.url)
+        await this.removeContainer(folder.url)
 
         let indexFailures = 0
         for (const file of files.filter((item) => this.isIndexable(item))) {
@@ -1488,7 +1682,7 @@ export default {
               console.warn(`Dépublication de ${resource.name} impossible :`, error.message)
             }
           }
-          await deleteFileInPod(resource.url)
+          await this.removeFile(resource.url)
           deleted++
         } catch (error) {
           failed++
@@ -1682,6 +1876,7 @@ export default {
             : 'Impossible de charger le contenu de votre Pod.'
       } finally {
         this.isLoading = false
+        this.refreshOfflineStatus()
       }
     },
 
@@ -1700,6 +1895,7 @@ export default {
         notifyError(this.$t('pod.notifications.loadContainerError', { error: this.friendlyError(error) }))
       } finally {
         this.isLoading = false
+        this.refreshOfflineStatus()
       }
     },
 
@@ -1747,7 +1943,7 @@ export default {
 
       try {
         // 1. Écriture du document (frontmatter YAML-LD inclus) sur le Pod
-        await writeFileAtUrl(documentUrl, markdown, 'text/markdown;charset=utf-8')
+        await this.writeText(documentUrl, markdown, 'text/markdown;charset=utf-8')
       } catch (error) {
         console.error('Erreur lors de la création du document:', error)
         notifyError(this.$t('pod.notifications.createError', { error: this.friendlyError(error) }))
@@ -1816,7 +2012,7 @@ export default {
       for (const file of files) {
         try {
           const url = `${base}${encodeURIComponent(file.name)}`
-          await writeBlobAtUrl(
+          await this.writeBlob(
             url,
             file,
             file.type || 'application/octet-stream'
@@ -1859,7 +2055,7 @@ export default {
 
       this.isLoading = true
       try {
-        await ensureContainer(folderUrl)
+        await this.ensurePodContainer(folderUrl)
         this.newFolder = { name: '' }
         this.showCreateFolderForm = false
         await this.loadResources(target)
@@ -2224,19 +2420,19 @@ export default {
         }
 
         if (textContent !== null) {
-          await writeFileAtUrl(
+          await this.writeText(
             newUrl,
             textContent,
             this.textContentType(resource)
           )
         } else {
-          await writeBlobAtUrl(
+          await this.writeBlob(
             newUrl,
             blobContent,
             blobContent.type || 'application/octet-stream'
           )
         }
-        await deleteFileInPod(resource.url)
+        await this.removeFile(resource.url)
 
         // Mise à jour de l'index Albert :
         // - document déjà indexé : réindexation avec la nouvelle URI ;
@@ -2358,8 +2554,8 @@ export default {
           })
           const parentFrontmatter = parseDocumentMarkdown(parentMarkdown).frontmatter
 
-          await writeFileAtUrl(forkUri, forkMarkdown, 'text/markdown;charset=utf-8')
-          await writeFileAtUrl(resource.url, parentMarkdown, 'text/markdown;charset=utf-8')
+          await this.writeText(forkUri, forkMarkdown, 'text/markdown;charset=utf-8')
+          await this.writeText(resource.url, parentMarkdown, 'text/markdown;charset=utf-8')
 
           let warning = ''
           try {
@@ -2422,10 +2618,10 @@ export default {
 
         if (this.isTextResource(resource.name)) {
           const content = await readFileInPod(resource.url)
-          await writeFileAtUrl(newUrl, content, this.textContentType(resource))
+          await this.writeText(newUrl, content, this.textContentType(resource))
         } else {
           const blob = await readFileBlobInPod(resource.url)
-          await writeBlobAtUrl(
+          await this.writeBlob(
             newUrl,
             blob,
             blob.type || 'application/octet-stream'
@@ -2546,7 +2742,7 @@ export default {
       let warning = ''
 
       try {
-        await writeFileAtUrl(resource.url, markdown, 'text/markdown;charset=utf-8')
+        await this.writeText(resource.url, markdown, 'text/markdown;charset=utf-8')
       } catch (error) {
         console.error('Erreur lors de la modification du document :', error)
         notifyError(this.$t('pod.notifications.editError', { error: this.friendlyError(error) }))
@@ -2647,8 +2843,8 @@ export default {
       let warning = ''
 
       try {
-        await writeFileAtUrl(forkUri, forkMarkdown, 'text/markdown;charset=utf-8')
-        await writeFileAtUrl(source.resource.url, parentMarkdown, 'text/markdown;charset=utf-8')
+        await this.writeText(forkUri, forkMarkdown, 'text/markdown;charset=utf-8')
+        await this.writeText(source.resource.url, parentMarkdown, 'text/markdown;charset=utf-8')
       } catch (error) {
         console.error('Erreur lors de la création du fork :', error)
         notifyError(this.$t('pod.notifications.forkError', { error: this.friendlyError(error) }))
@@ -2754,7 +2950,7 @@ export default {
           })
         }
 
-        await deleteFileInPod(resource.url)
+        await this.removeFile(resource.url)
 
         if (this.editingResource?.url === resource.url) {
           this.closeEditForm()
@@ -2888,6 +3084,62 @@ export default {
 
 .account-switcher .login-error {
   margin: 0.35rem 0 0;
+}
+
+.offline-controls {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  border: 1px solid #90caf9;
+  border-radius: 6px;
+  background: white;
+  font-size: 0.85rem;
+}
+
+.offline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.offline-state {
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: #e8f5e9;
+}
+
+.offline-controls .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.offline-conflicts {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.offline-conflicts-title {
+  margin: 0;
+  font-weight: 600;
+  color: #e65100;
+}
+
+.offline-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.offline-conflict .conflict-reason {
+  flex-basis: 100%;
+  color: #666;
 }
 
 .actions-section {

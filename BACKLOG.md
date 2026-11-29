@@ -185,11 +185,18 @@ fournir un manifest localisé.
 
 ### P3 — Conditionnel
 
-#### 7. Mode hors ligne avancé
-- [ ] Mise en cache des listes et documents récents.
-- [ ] File d'attente des écritures hors ligne.
-**Faisabilité : moyenne. Complexité : élevée.** Conflits d'écriture Solid à
-gérer explicitement. À faire seulement si l'usage mobile le demande.
+#### 7. Mode hors ligne avancé — terminé (opt-in)
+- [x] Cache local des listes et documents récents (`src/services/offline.js`).
+- [x] Repli explicite sur le cache quand le réseau est coupé.
+- [x] File d'attente des écritures Solid et rejeu manuel, avec conflits
+      détectés par empreinte et arbitrage explicite (forcer ou conserver la
+      version distante).
+- [x] Contrôle opt-in dans la page **Pod**, état affiché en FR/EN/ES.
+- [x] Cache et file séparés par WebID, vidés lors d'un changement de compte.
+- [x] Tests unitaires du cache/rejeu et tests E2E de lecture, rejeu et conflit.
+**Faisabilité : moyenne. Complexité : élevée.** Le mode reste désactivé par
+défaut : il n'est utile que si un usage mobile confirmé le justifie. Les
+conflits sont signalés, jamais résolus automatiquement.
 
 #### 8. Signature LD / authenticité des messages
 - [ ] Vérifier cryptographiquement l'expéditeur d'un message.
@@ -224,10 +231,9 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
 
 ## Prochaines priorités recommandées
 
-1. **Mode hors ligne avancé** — conditionnel à un usage mobile confirmé.
-2. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
-3. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
+1. **Signature LD / authenticité** — si le réseau s'ouvre à des inconnus.
+2. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
 
 Le P1 (matching, historique et réindexation planifiée), la modération légère,
-le multi-Pod du P2 et l'ajout de l'espagnol sont terminés et couverts par des
-tests unitaires et E2E.
+le multi-Pod du P2, l'ajout de l'espagnol et le mode hors ligne opt-in sont
+terminés et couverts par des tests unitaires et E2E.

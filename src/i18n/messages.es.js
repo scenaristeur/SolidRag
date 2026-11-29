@@ -80,7 +80,10 @@ export const es = {
     notFound: 'Recurso no encontrado.',
     conflict: 'Ya existe un conflicto con este recurso.',
     albertUnavailable: 'El servicio Albert no está disponible. Comprueba la configuración del proxy.',
-    unknown: 'Se ha producido un error inesperado.'
+    unknown: 'Se ha producido un error inesperado.',
+    offlineUnavailable: 'Recurso no disponible sin conexión: no está en la caché local.',
+    offlineBlobTooLarge: 'Este archivo es demasiado grande para ponerlo en cola sin conexión.',
+    offlineUnknownWrite: 'Tipo de escritura sin conexión desconocido.'
   },
   home: {
     title: 'Bienvenido a Solid-Albert Bridge',
@@ -117,6 +120,35 @@ export const es = {
       switch: 'Cambiar de cuenta',
       switched: 'Sesión iniciada como: {name}.',
       error: 'No se puede cambiar de cuenta.'
+    },
+    offline: {
+      title: 'Modo sin conexión (experimental)',
+      enable: 'Activar la caché y la cola de escrituras',
+      active: 'Sin conexión — lecturas desde la caché',
+      online: 'En línea — caché disponible',
+      disabled: 'Desactivado',
+      status: '{containers} carpeta(s) y {documents} documento(s) en caché · {pending} escritura(s) en cola',
+      hint: 'La caché y la cola son locales a este navegador y esta cuenta. Los archivos grandes no se almacenan.',
+      sync: 'Sincronizar las escrituras',
+      syncing: 'Sincronizando…',
+      synced: '{applied} escritura(s) sincronizada(s).',
+      syncFailed: '{failed} escritura(s) no sincronizada(s). Reinténtalo cuando haya red.',
+      noPending: 'No hay escrituras en cola.',
+      queuedNotice: '{count} escritura(s) en cola sin conexión.',
+      conflicts: 'Conflictos por resolver ({count})',
+      conflictRemote: 'El recurso remoto ha cambiado desde que se puso en cola.',
+      conflictMissing: 'El recurso remoto ya no está disponible.',
+      conflictFailure: 'No se pudo aplicar: {error}',
+      applyAnyway: 'Aplicar de todos modos',
+      discard: 'Conservar la versión remota',
+      operation: {
+        writeText: 'Modificar {name}',
+        writeBlob: 'Reemplazar {name}',
+        createFile: 'Crear {name}',
+        ensureContainer: 'Crear la carpeta {name}',
+        deleteFile: 'Eliminar {name}',
+        deleteContainer: 'Eliminar la carpeta {name}'
+      }
     },
     actions: {
       title: 'Acciones',

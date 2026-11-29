@@ -18,6 +18,32 @@ import {
   rememberAccount,
   setActiveAccountWebId
 } from './accounts'
+import {
+  cacheBlob,
+  cacheContainer,
+  cacheText,
+  clearOfflineAccount,
+  deserializeBlob,
+  enqueueOfflineWrite,
+  fingerprintBlob,
+  fingerprintEntries,
+  fingerprintText,
+  getCachedBlob,
+  getCachedContainer,
+  getCachedFingerprint,
+  getCachedText,
+  getOfflineStatus,
+  getPendingWrites,
+  invalidateCachedContainer,
+  isNetworkFailure,
+  isNetworkOffline,
+  isOfflineActive,
+  isOfflineEnabled,
+  removePendingWrite,
+  replayOfflineWrites,
+  serializeBlob,
+  setOfflineEnabled
+} from './offline'
 import i18n from '../i18n'
 
 /**
@@ -332,6 +358,128 @@ export function getSessionInfo () {
 }
 
 /**
+ * WebID de la session connectée, utilisé comme clé du cache et de la file hors
+ * ligne. Un compte simplement mémorisé ne donne pas accès aux données mises en
+ * cache : il faut une session active.
+ */
+function currentWebId () {
+  const info = getSessionInfo()
+  return info?.isLoggedIn ? String(info.webId || '') : ''
+}
+
+/**
+ * Vrai si les lectures doivent privilégier le cache local : mode opt-in activé,
+ * compte connecté et réseau coupé. Les lectures publiques (amis, comparaison
+ * multi-Pod) ne sont jamais mises en cache.
+ */
+function shouldReadFromCache (webId, usePublic) {
+  return isOfflineEnabled() && isOfflineActive() && Boolean(webId) && !usePublic
+}
+
+/** Vrai si les écritures doivent être mises en file plutôt qu'envoyées. */
+function shouldQueueWrite (webId) {
+  return isOfflineEnabled() && isNetworkOffline() && Boolean(webId)
+}
+
+function cachedOrThrow (cached) {
+  if (cached !== null && cached !== undefined) return cached
+  throw new Error(t('offlineUnavailable'))
+}
+
+function parentContainerUrl (url, isContainer = false) {
+  const trimmed = isContainer ? String(url).replace(/\/+$/, '') : String(url)
+  return trimmed.slice(0, trimmed.lastIndexOf('/') + 1)
+}
+
+/**
+ * Construit l'empreinte distante d'une ressource pour détecter un conflit lors
+ * du rejeu. Retourne null si la ressource n'existe plus.
+ */
+async function remoteFingerprint (operation) {
+  if (operation.type === 'writeText' || operation.type === 'createFile') {
+    try {
+      return fingerprintText(await networkReadFileInPod(operation.url))
+    } catch (error) {
+      if (isNetworkFailure(error)) throw error
+      return null
+    }
+  }
+  if (operation.type === 'writeBlob') {
+    try {
+      return fingerprintBlob(await networkReadFileBlobInPod(operation.url))
+    } catch (error) {
+      if (isNetworkFailure(error)) throw error
+      return null
+    }
+  }
+  if (operation.type === 'deleteFile' || operation.type === 'deleteContainer') {
+    const isContainer = operation.type === 'deleteContainer'
+    const url = isContainer
+      ? String(operation.url).replace(/\/+$/, '') + '/'
+      : operation.url
+    const parent = parentContainerUrl(url, isContainer)
+    try {
+      return fingerprintEntries(await networkListContainer(parent))
+    } catch (error) {
+      if (isNetworkFailure(error)) throw error
+      return null
+    }
+  }
+  return null
+}
+
+/** Applique une écriture en attente directement sur le Pod (sans file). */
+async function applyQueuedWrite (operation) {
+  switch (operation.type) {
+    case 'writeText':
+      await networkWriteFileAtUrl(operation.url, operation.content, operation.contentType)
+      break
+    case 'writeBlob': {
+      const blob = deserializeBlob(operation.blob)
+      if (!blob) throw new Error(t('offlineBlobTooLarge'))
+      await networkWriteBlobAtUrl(operation.url, blob, operation.contentType)
+      break
+    }
+    case 'createFile':
+      await networkWriteFileToPod(
+        operation.containerUrl,
+        operation.filename,
+        operation.content,
+        operation.contentType
+      )
+      break
+    case 'ensureContainer':
+      await networkEnsureContainer(operation.url)
+      break
+    case 'deleteFile':
+      await networkDeleteFileInPod(operation.url)
+      break
+    case 'deleteContainer':
+      await networkDeleteContainerInPod(operation.url)
+      break
+    default:
+      throw new Error(t('offlineUnknownWrite'))
+  }
+
+  const webId = currentWebId()
+  const isContainerOperation = ['deleteContainer', 'ensureContainer'].includes(operation.type)
+  const parent = operation.containerUrl ||
+    parentContainerUrl(operation.url, isContainerOperation)
+  invalidateCachedContainer(webId, parent)
+  if (isContainerOperation || operation.url?.endsWith('/')) {
+    invalidateCachedContainer(webId, operation.url)
+  }
+}
+
+/** Rejoue les écritures en attente du compte courant. */
+export function replayPendingOfflineWrites (options = {}) {
+  return replayOfflineWrites(currentWebId(), {
+    readFingerprint: (operation) => remoteFingerprint(operation),
+    apply: applyQueuedWrite
+  }, options)
+}
+
+/**
  * Résout l'issuer OIDC à partir d'un WebID en lisant son profil RDF.
  * @param {string} webId - URI du WebID.
  * @returns {Promise<string>} URL de l'issuer OIDC.
@@ -429,6 +577,14 @@ export async function switchSolidAccount (webId, options = {}) {
     clientName = 'Solid-Albert Bridge'
   } = options
 
+  // Le cache et la file hors ligne sont propres à un compte : on ne les
+  // transfère jamais vers un autre Pod. Les besoins personnels ne sont pas
+  // touchés.
+  const previousWebId = currentWebId() || getActiveAccountWebId()
+  if (previousWebId && normalizeWebId(previousWebId) !== normalized) {
+    clearOfflineAccount(previousWebId)
+  }
+
   if (IS_MOCK) {
     const account = MOCK_ACCOUNTS.find((entry) => entry.webId === normalized)
     if (!account) {
@@ -447,8 +603,8 @@ export async function switchSolidAccount (webId, options = {}) {
     return getSessionInfo()
   }
 
-  const currentWebId = getSessionInfo().webId
-  if (currentWebId && normalizeWebId(currentWebId) !== normalized) {
+  const activeWebId = getSessionInfo().webId
+  if (activeWebId && normalizeWebId(activeWebId) !== normalized) {
     await session.logout()
   }
 
@@ -554,7 +710,7 @@ export async function getPodRoot () {
  * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<{name:string, url:string, isContainer:boolean, modified:string, size:number|null}[]>}
  */
-export async function listContainer (containerUrl, { public: usePublic = false } = {}) {
+async function networkListContainer (containerUrl, usePublic) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -592,12 +748,33 @@ export async function listContainer (containerUrl, { public: usePublic = false }
 }
 
 /**
+ * Liste le contenu d'un conteneur, avec repli sur le cache local hors ligne.
+ */
+export async function listContainer (containerUrl, { public: usePublic = false } = {}) {
+  const webId = currentWebId()
+  const offlineRead = isOfflineEnabled() && Boolean(webId) && !usePublic
+
+  if (shouldReadFromCache(webId, usePublic)) {
+    return cachedOrThrow(getCachedContainer(webId, containerUrl))
+  }
+
+  try {
+    const entries = await networkListContainer(containerUrl, usePublic)
+    if (offlineRead) cacheContainer(webId, containerUrl, entries)
+    return entries
+  } catch (error) {
+    if (!offlineRead || !isNetworkFailure(error)) throw error
+    return cachedOrThrow(getCachedContainer(webId, containerUrl))
+  }
+}
+
+/**
  * Lit le contenu binaire d'un fichier du Pod.
  * @param {string} fileUrl - URL du fichier.
  * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<Blob>}
  */
-export async function readFileBlobInPod (fileUrl, { public: usePublic = false } = {}) {
+async function networkReadFileBlobInPod (fileUrl, usePublic) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -616,6 +793,24 @@ export async function readFileBlobInPod (fileUrl, { public: usePublic = false } 
   return getFile(fileUrl, { fetch: usePublic ? publicFetch : freshFetch })
 }
 
+export async function readFileBlobInPod (fileUrl, { public: usePublic = false } = {}) {
+  const webId = currentWebId()
+  const offlineRead = isOfflineEnabled() && Boolean(webId) && !usePublic
+
+  if (shouldReadFromCache(webId, usePublic)) {
+    return cachedOrThrow(await getCachedBlob(webId, fileUrl))
+  }
+
+  try {
+    const blob = await networkReadFileBlobInPod(fileUrl, usePublic)
+    if (offlineRead) await cacheBlob(webId, fileUrl, blob)
+    return blob
+  } catch (error) {
+    if (!offlineRead || !isNetworkFailure(error)) throw error
+    return cachedOrThrow(await getCachedBlob(webId, fileUrl))
+  }
+}
+
 /**
  * Écrit un blob à une URL précise du Pod.
  * @param {string} fileUrl - URL complète de la ressource.
@@ -623,7 +818,7 @@ export async function readFileBlobInPod (fileUrl, { public: usePublic = false } 
  * @param {string} [contentType] - Type MIME.
  * @returns {Promise<string>}
  */
-export async function writeBlobAtUrl (fileUrl, blob, contentType = 'application/octet-stream') {
+async function networkWriteBlobAtUrl (fileUrl, blob, contentType = 'application/octet-stream') {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -665,13 +860,32 @@ export async function writeBlobAtUrl (fileUrl, blob, contentType = 'application/
   return fileUrl
 }
 
+export async function writeBlobAtUrl (fileUrl, blob, contentType = 'application/octet-stream') {
+  const webId = currentWebId()
+  if (!shouldQueueWrite(webId)) {
+    return networkWriteBlobAtUrl(fileUrl, blob, contentType)
+  }
+
+  const serialized = await serializeBlob(blob)
+  if (!serialized) throw new Error(t('offlineBlobTooLarge'))
+
+  await enqueueOfflineWrite(webId, {
+    type: 'writeBlob',
+    url: fileUrl,
+    contentType,
+    blob: serialized,
+    base: await getCachedFingerprint(webId, fileUrl, 'blob')
+  })
+  return fileUrl
+}
+
 /**
  * Lit le contenu texte d'un fichier du Pod.
  * @param {string} fileUrl - URL du fichier.
  * @param {{ public?: boolean }} [options] Lecture publique sans authentification.
  * @returns {Promise<string>} contenu texte.
  */
-export async function readFileInPod (fileUrl, { public: usePublic = false } = {}) {
+async function networkReadFileInPod (fileUrl, usePublic) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -689,6 +903,24 @@ export async function readFileInPod (fileUrl, { public: usePublic = false } = {}
   return await file.text()
 }
 
+export async function readFileInPod (fileUrl, { public: usePublic = false } = {}) {
+  const webId = currentWebId()
+  const offlineRead = isOfflineEnabled() && Boolean(webId) && !usePublic
+
+  if (shouldReadFromCache(webId, usePublic)) {
+    return cachedOrThrow(getCachedText(webId, fileUrl)?.content ?? null)
+  }
+
+  try {
+    const content = await networkReadFileInPod(fileUrl, usePublic)
+    if (offlineRead) cacheText(webId, fileUrl, content)
+    return content
+  } catch (error) {
+    if (!offlineRead || !isNetworkFailure(error)) throw error
+    return cachedOrThrow(getCachedText(webId, fileUrl)?.content ?? null)
+  }
+}
+
 /**
  * Écrit un fichier texte dans un conteneur du Pod.
  * @param {string} containerUrl - URL du conteneur cible.
@@ -697,7 +929,7 @@ export async function readFileInPod (fileUrl, { public: usePublic = false } = {}
  * @param {string} contentType - Type MIME (défaut text/plain).
  * @returns {Promise<string>} URL du fichier créé.
  */
-export async function writeFileToPod (containerUrl, filename, content, contentType = 'text/plain;charset=utf-8') {
+async function networkWriteFileToPod (containerUrl, filename, content, contentType = 'text/plain;charset=utf-8') {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -722,6 +954,27 @@ export async function writeFileToPod (containerUrl, filename, content, contentTy
   return getSourceUrl(saved)
 }
 
+export async function writeFileToPod (containerUrl, filename, content, contentType = 'text/plain;charset=utf-8') {
+  const webId = currentWebId()
+  if (!shouldQueueWrite(webId)) {
+    return networkWriteFileToPod(containerUrl, filename, content, contentType)
+  }
+
+  const url = `${containerUrl}${encodeURIComponent(filename)}`
+  await enqueueOfflineWrite(webId, {
+    type: 'createFile',
+    url,
+    containerUrl,
+    filename,
+    content,
+    contentType,
+    // Une création n'a pas de version de référence : le rejeu vérifiera que
+    // la cible n'a pas été modifiée entre-temps.
+    base: null
+  })
+  return url
+}
+
 /**
  * Écrit (crée ou remplace) un fichier à une URL précise du Pod.
  * Contrairement à `writeFileToPod`, l'URL finale est connue à l'avance :
@@ -731,7 +984,7 @@ export async function writeFileToPod (containerUrl, filename, content, contentTy
  * @param {string} contentType - Type MIME (défaut text/plain).
  * @returns {Promise<string>} URL du fichier écrit.
  */
-export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plain;charset=utf-8') {
+async function networkWriteFileAtUrl (fileUrl, content, contentType = 'text/plain;charset=utf-8') {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -770,12 +1023,28 @@ export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plai
   return fileUrl
 }
 
+export async function writeFileAtUrl (fileUrl, content, contentType = 'text/plain;charset=utf-8') {
+  const webId = currentWebId()
+  if (!shouldQueueWrite(webId)) {
+    return networkWriteFileAtUrl(fileUrl, content, contentType)
+  }
+
+  await enqueueOfflineWrite(webId, {
+    type: 'writeText',
+    url: fileUrl,
+    content,
+    contentType,
+    base: await getCachedFingerprint(webId, fileUrl, 'text')
+  })
+  return fileUrl
+}
+
 /**
  * Garantit l'existence d'un conteneur sur le Pod.
  * @param {string} containerUrl - URL du conteneur (terminée par « / »).
  * @returns {Promise<string>} URL du conteneur.
  */
-export async function ensureContainer (containerUrl) {
+async function networkEnsureContainer (containerUrl) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -821,6 +1090,19 @@ export async function ensureContainer (containerUrl) {
   return containerUrl
 }
 
+export async function ensureContainer (containerUrl) {
+  const webId = currentWebId()
+  if (!shouldQueueWrite(webId)) return networkEnsureContainer(containerUrl)
+
+  await enqueueOfflineWrite(webId, {
+    type: 'ensureContainer',
+    url: containerUrl,
+    // Créer un conteneur est idempotent : aucun conflit à détecter.
+    base: null
+  })
+  return containerUrl
+}
+
 /**
  * Supprime un conteneur et tout son contenu du Pod.
  *
@@ -830,7 +1112,7 @@ export async function ensureContainer (containerUrl) {
  *
  * @param {string} containerUrl - URL du conteneur à supprimer.
  */
-export async function deleteContainerInPod (containerUrl) {
+async function networkDeleteContainerInPod (containerUrl) {
   const normalized = containerUrl.endsWith('/') ? containerUrl : `${containerUrl}/`
 
   if (IS_MOCK) {
@@ -869,11 +1151,24 @@ export async function deleteContainerInPod (containerUrl) {
   }
 }
 
+export async function deleteContainerInPod (containerUrl) {
+  const webId = currentWebId()
+  const normalized = containerUrl.endsWith('/') ? containerUrl : `${containerUrl}/`
+  if (!shouldQueueWrite(webId)) return networkDeleteContainerInPod(normalized)
+
+  const parent = parentContainerUrl(normalized, true)
+  await enqueueOfflineWrite(webId, {
+    type: 'deleteContainer',
+    url: normalized,
+    base: await getCachedFingerprint(webId, parent, 'container')
+  })
+}
+
 /**
  * Supprime un fichier du Pod.
  * @param {string} fileUrl - URL complète de la ressource à supprimer.
  */
-export async function deleteFileInPod (fileUrl) {
+async function networkDeleteFileInPod (fileUrl) {
   if (IS_MOCK) {
     if (!mockState.loggedIn) {
       throw new Error(t('notConnected'))
@@ -887,6 +1182,33 @@ export async function deleteFileInPod (fileUrl) {
   }
 
   await deleteFile(fileUrl, { fetch: freshFetch })
+}
+
+export async function deleteFileInPod (fileUrl) {
+  const webId = currentWebId()
+  if (!shouldQueueWrite(webId)) return networkDeleteFileInPod(fileUrl)
+
+  const parent = parentContainerUrl(fileUrl)
+  await enqueueOfflineWrite(webId, {
+    type: 'deleteFile',
+    url: fileUrl,
+    base: await getCachedFingerprint(webId, parent, 'container')
+  })
+}
+
+/**
+ * API hors ligne réutilisable par les vues : état, activation, file d'attente.
+ * Les données restent stockées dans `localStorage`, séparées par WebID.
+ */
+export {
+  clearOfflineAccount,
+  getOfflineStatus,
+  getPendingWrites,
+  isNetworkOffline,
+  isOfflineActive,
+  isOfflineEnabled,
+  removePendingWrite,
+  setOfflineEnabled
 }
 
 export default {

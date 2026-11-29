@@ -194,7 +194,34 @@ et les nœuds blank.
    `publicRead` : la vue affiche le Pod d'origine sans jamais écrire chez
    l'autre utilisateur.
 
-### 3.10 Langues de l'interface
+### 3.10 Mode hors ligne (opt-in)
+
+1. `offline.js` stocke dans `localStorage` un cache par WebID
+   (`solid-offline-cache-v1`) et une file d'attente d'écritures
+   (`solid-offline-queue-v1`). L'activation (`solid-offline-enabled`) est
+   **désactivée par défaut** ; le mode n'est réellement actif que si le réseau
+   est coupé (`navigator.onLine === false`).
+2. `solid.js` intercepte les lectures `listContainer()`, `readFileInPod()` et
+   `readFileBlobInPod()` : hors ligne, elles lisent le cache et lèvent
+   `errors.offlineUnavailable` si la ressource n'y est pas. Les lectures
+   publiques (`{ public: true }`, amis et comparaison multi-Pod) ne sont jamais
+   mises en cache.
+3. En line, chaque lecture réussie alimente le cache (TTL 7 jours, 40
+   conteneurs et 80 documents par compte, binaires limités à 512 Ko).
+4. Les écritures Pod (`writeFileToPod`, `writeFileAtUrl`, `writeBlobAtUrl`,
+   `ensureContainer`, `deleteFileInPod`, `deleteContainerInPod`) sont mises en
+   file quand le réseau est coupé, avec une empreinte de la version lue
+   localement. Aucune écriture n'est perdue ni envoyée partiellement.
+5. `replayPendingOfflineWrites()` rejoue la file **manuellement** au retour du
+   réseau, dans l'ordre. Si la version distante a changé depuis la mise en file,
+   l'écriture est marquée en conflit et laissée dans la file : la vue **Pod**
+   propose « Appliquer quand même » ou « Conserver la version distante ».
+   Aucun conflit n'est résolu automatiquement.
+6. `switchSolidAccount()` vide le cache et la file du WebID quitté. Les besoins
+   personnels et le besoin actif restent globaux. Les données sont isolées par
+   WebID et restent locales au navigateur.
+
+### 3.11 Langues de l'interface
 
 1. `SUPPORTED_LOCALES` (`fr`, `en`, `es`) pilote le sélecteur de l'en-tête, la
    détection du navigateur et la persistance (`solid-locale`).
@@ -278,6 +305,8 @@ normalise avant l’envoi.
 - **Lecture fraîche** : les listes Solid utilisent `cache: 'no-store'`.
 - **Lectures publiques** : `credentials: 'omit'` vers les Pods des amis et des
   autres comptes comparés.
+- **Hors ligne opt-in** : cache et file d'attente désactivés par défaut,
+  séparés par WebID, sans résolution automatique des conflits.
 - **RAG strict** : pas de connaissance externe, sources citées obligatoires.
 - **Découverte limitée** : uniquement `foaf:knows` et `public/`.
 - **Besoins séparés du compte** : changer de Pod ne supprime jamais les besoins
@@ -345,5 +374,6 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 - Le changement de compte réel repasse par OIDC ; la session précédente est
   déconnectée. Les comptes enregistrés et le compte actif restent locaux à un
   navigateur.
-- Le mode hors ligne avancé reste au backlog (voir
-  [`../BACKLOG.md`](../BACKLOG.md)).
+- Le mode hors ligne est opt-in et local au navigateur : en cas de conflit de
+  version, l'utilisateur doit arbitrer explicitement. Le cache ne contient que
+  les ressources déjà consultées et expire après 7 jours.

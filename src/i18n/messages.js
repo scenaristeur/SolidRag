@@ -84,7 +84,10 @@ export const messages = {
       notFound: 'Ressource introuvable.',
       conflict: 'Un conflit existe déjà avec cette ressource.',
       albertUnavailable: 'Le service Albert n\'est pas disponible. Vérifiez la configuration du proxy.',
-      unknown: 'Une erreur inattendue est survenue.'
+      unknown: 'Une erreur inattendue est survenue.',
+      offlineUnavailable: 'Ressource indisponible hors ligne : elle n\'est pas dans le cache local.',
+      offlineBlobTooLarge: 'Ce fichier est trop volumineux pour être mis en attente hors ligne.',
+      offlineUnknownWrite: 'Type d\'écriture hors ligne inconnu.'
     },
     home: {
       title: 'Bienvenue sur Solid-Albert Bridge',
@@ -121,6 +124,35 @@ export const messages = {
         switch: 'Changer de compte',
         switched: 'Compte connecté : {name}.',
         error: 'Impossible de changer de compte.'
+      },
+      offline: {
+        title: 'Mode hors ligne (expérimental)',
+        enable: 'Activer le cache et la file d’attente',
+        active: 'Hors ligne — lectures depuis le cache',
+        online: 'En ligne — cache disponible',
+        disabled: 'Désactivé',
+        status: '{containers} dossier(s) et {documents} document(s) en cache · {pending} écriture(s) en attente',
+        hint: 'Le cache et la file sont locaux à ce navigateur et à ce compte. Les fichiers trop volumineux ne sont pas mis en cache.',
+        sync: 'Synchroniser les écritures',
+        syncing: 'Synchronisation…',
+        synced: '{applied} écriture(s) synchronisée(s).',
+        syncFailed: '{failed} écriture(s) non synchronisée(s). Réessayez quand le réseau sera disponible.',
+        noPending: 'Aucune écriture en attente.',
+        queuedNotice: '{count} écriture(s) mise(s) en attente hors ligne.',
+        conflicts: 'Conflits à résoudre ({count})',
+        conflictRemote: 'La ressource distante a changé depuis la mise en attente.',
+        conflictMissing: 'La ressource distante n’est plus disponible.',
+        conflictFailure: 'Échec de l’application : {error}',
+        applyAnyway: 'Appliquer quand même',
+        discard: 'Conserver la version distante',
+        operation: {
+          writeText: 'Modification de {name}',
+          writeBlob: 'Remplacement de {name}',
+          createFile: 'Création de {name}',
+          ensureContainer: 'Création du dossier {name}',
+          deleteFile: 'Suppression de {name}',
+          deleteContainer: 'Suppression du dossier {name}'
+        }
       },
       actions: {
         title: 'Actions',
@@ -778,7 +810,10 @@ export const messages = {
       notFound: 'Resource not found.',
       conflict: 'A conflict already exists with this resource.',
       albertUnavailable: 'The Albert service is not available. Check the proxy configuration.',
-      unknown: 'An unexpected error occurred.'
+      unknown: 'An unexpected error occurred.',
+      offlineUnavailable: 'Resource unavailable offline: it is not in the local cache.',
+      offlineBlobTooLarge: 'This file is too large to be queued offline.',
+      offlineUnknownWrite: 'Unknown offline write type.'
     },
     home: {
       title: 'Welcome to Solid-Albert Bridge',
@@ -815,6 +850,35 @@ export const messages = {
         switch: 'Switch account',
         switched: 'Signed in as: {name}.',
         error: 'Unable to switch account.'
+      },
+      offline: {
+        title: 'Offline mode (experimental)',
+        enable: 'Enable cache and write queue',
+        active: 'Offline — reading from cache',
+        online: 'Online — cache available',
+        disabled: 'Disabled',
+        status: '{containers} folder(s) and {documents} document(s) cached · {pending} write(s) queued',
+        hint: 'The cache and queue are local to this browser and account. Large files are not cached.',
+        sync: 'Synchronize writes',
+        syncing: 'Synchronizing…',
+        synced: '{applied} write(s) synchronized.',
+        syncFailed: '{failed} write(s) not synchronized. Retry when the network is available.',
+        noPending: 'No queued writes.',
+        queuedNotice: '{count} write(s) queued offline.',
+        conflicts: 'Conflicts to resolve ({count})',
+        conflictRemote: 'The remote resource changed after it was queued.',
+        conflictMissing: 'The remote resource is no longer available.',
+        conflictFailure: 'Application failed: {error}',
+        applyAnyway: 'Apply anyway',
+        discard: 'Keep the remote version',
+        operation: {
+          writeText: 'Edit {name}',
+          writeBlob: 'Replace {name}',
+          createFile: 'Create {name}',
+          ensureContainer: 'Create folder {name}',
+          deleteFile: 'Delete {name}',
+          deleteContainer: 'Delete folder {name}'
+        }
       },
       actions: {
         title: 'Actions',

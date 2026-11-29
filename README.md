@@ -29,6 +29,7 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Découverte des besoins, ressources et compétences publiques des amis déclarés avec `foaf:knows`
 - Gestion CRUD des amis (`foaf:knows`) et des compétences (`schema:skills`) directement dans le profil WebID
 - Visualiseur de document intégré (Markdown rendu, lien vers la source)
+- Mode hors ligne **opt-in** : cache des listes/documents et file d'attente des écritures, avec rejeu et conflits explicites
 - Notifications non bloquantes et confirmations accessibles
 
 ### 2. Recherche Sémantique (RAG)
@@ -152,6 +153,7 @@ src/
 │   ├── matching.js      # Scoring pur besoin ↔ compétences des amis
 │   ├── multiPod.js      # Candidats et racines publiques pour la comparaison
 │   ├── needs.js         # Besoins partagés (needs.md ↔ shared-needs.md)
+│   ├── offline.js       # Cache local et file d'attente des écritures (opt-in)
 │   ├── reindexHistory.js # Historique local et réindexation planifiée opt-in
 │   ├── notifications.js # File de notifications (toasts)
 │   ├── profile.js       # Lecture des profils WebID (nom, stockage, amis, compétences)
@@ -355,6 +357,29 @@ retour sur `/redirect`). En mode mock, seuls les comptes simulés Alice et Bob
 sont disponibles : le bouton de connexion normal continue de forcer Alice,
 le changement passe uniquement par le sélecteur.
 
+### Mode hors ligne (expérimental, opt-in)
+
+La case **Activer le cache et la file d’attente** de la page **Pod** active le
+mode hors ligne. Il est **désactivé par défaut** : ne l'activez que si un usage
+mobile le justifie. Quand le réseau est coupé :
+
+- les listes de conteneurs et les documents déjà consultés sont lus depuis un
+  cache local (7 jours, tailles et nombres d'entrées limités) ;
+- les lectures publiques des amis et des autres Pods comparés ne sont jamais
+  mises en cache ;
+- les créations, modifications, suppressions et créations de dossiers sont
+  mises en file d'attente au lieu d'échouer, avec une notification explicite ;
+- au retour du réseau, le bouton **Synchroniser les écritures** rejoue la file
+  dans l'ordre. Une écriture dont la version distante a changé est marquée en
+  conflit : l'utilisateur choisit de l'appliquer quand même ou de conserver la
+  version distante. Aucun conflit n'est résolu automatiquement.
+
+Le cache et la file sont stockés dans `localStorage`, séparés par WebID, et
+vidés lors d'un changement de compte. Les binaires de plus de 512 Ko ne sont
+pas mis en cache ni mis en file. Le service réutilisable est
+`src/services/offline.js` : il ne dépend ni de Vue ni de l'i18n et reçoit un
+`executor` pour le rejeu.
+
 ## Installation
 
 1. Clonez le dépôt :
@@ -441,7 +466,8 @@ Ils couvrent la navigation, la gestion des besoins, le Pod Solid (dont
 multi-sélection, glisser-déposer, dossiers, tri et vue grille), la découverte
 des amis `foaf:knows`, le matching compétences ↔ besoins, la modération de
 l'inbox, l'historique et la réindexation planifiée de l'index, le changement
-de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN/ES) et le chat RAG.
+de compte multi-Pod, la comparaison de plusieurs Pods (FR/EN/ES), le mode hors
+ligne (lecture en cache, rejeu et conflits) et le chat RAG.
 
 ```bash
 # Installer le navigateur Chromium (une seule fois)
