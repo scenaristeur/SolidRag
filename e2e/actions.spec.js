@@ -39,6 +39,28 @@ test.describe('Actions sur le Pod', () => {
     await expect(palette).toBeHidden()
   })
 
+  test('l’accueil affiche les verbes comme appel à l’action principal', async ({ page }) => {
+    await page.goto('/')
+
+    const hero = page.getByTestId('home-actions')
+    await expect(hero.getByRole('heading', { name: 'Que veux-tu faire ?' })).toBeVisible()
+    await expect(hero.getByText(/Choisis un verbe/)).toBeVisible()
+    await expect(hero.locator('.action-card')).toHaveCount(7)
+    await expect(hero.getByRole('link', { name: /Publier/ })).toBeVisible()
+    await expect(hero.getByRole('link', { name: /Trouver une personne/ })).toBeVisible()
+    await expect(hero.getByText(/Publier une ressource sur votre Pod/)).toBeVisible()
+
+    await hero.getByRole('link', { name: /Explorer le sujet/ }).click()
+    await expect(page).toHaveURL(/\/search$/)
+  })
+
+  test('le lanceur de l’en-tête porte le libellé du système', async ({ page }) => {
+    await page.goto('/')
+
+    await expect(page.getByTestId('command-palette-open'))
+      .toHaveText(/Que veux-tu faire \?/)
+  })
+
   test('la barre contextuelle permet de discuter avec l’auteur d’une ressource', async ({ page }) => {
     await page.route('**/v1/search', (route) => route.fulfill({
       status: 200,

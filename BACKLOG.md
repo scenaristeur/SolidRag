@@ -33,7 +33,10 @@ applications séparées.
 ### Phase 4 — Interfaces
 - [x] Barre d’actions contextuelle sur les ressources (visualiseur du recherche).
 - [x] Palette de commandes « Que veux-tu faire ? » avec filtrage et navigation par verbe.
-- [x] Tests E2E des parcours par verbe.
+- [x] Encart « Que veux-tu faire ? » sur la page d’accueil, avec les sept verbes
+  et leurs descriptions, partageant la même source de présentation que la palette.
+- [x] Bouton d’en-tête avec libellé visible (cœur du système, accessible partout).
+- [x] Tests E2E des parcours par verbe, de l’accueil et du libellé d’en-tête.
 
 ### Phase 5 — Conditionnel
 - [ ] Réévaluer une séparation physique seulement si un besoin concret apparaît.

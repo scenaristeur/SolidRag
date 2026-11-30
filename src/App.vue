@@ -49,6 +49,7 @@
           @click="paletteOpen = true"
         >
           <span aria-hidden="true">✨</span>
+          <span class="action-launcher-label">{{ $t('actions.title') }}</span>
         </button>
 
         <button
@@ -270,19 +271,33 @@ export default {
 }
 
 .action-launcher {
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  background: rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.18);
   color: white;
-  border-radius: 4px;
-  padding: 0.3rem 0.45rem;
+  border-radius: 999px;
+  padding: 0.4rem 0.7rem;
   cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.action-launcher-label {
+  white-space: nowrap;
 }
 
 .action-launcher:hover,
 .action-launcher:focus-visible {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.3);
+}
+
+@media (max-width: 700px) {
+  .action-launcher-label {
+    display: none;
+  }
 }
 
 .theme-toggle {

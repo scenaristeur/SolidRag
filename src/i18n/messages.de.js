@@ -741,6 +741,7 @@ export const de = {
   },
   actions: {
     title: 'Was möchten Sie tun?',
+    intro: 'Wählen Sie ein Verb: Ihre Informationen bleiben an einem Ort – in Ihrem Pod.',
     labels: {
       publish: 'Veröffentlichen',
       reflect: 'Nachdenken',

@@ -746,6 +746,7 @@ export const messages = {
     },
     actions: {
       title: 'Que veux-tu faire ?',
+      intro: 'Choisis un verbe : tes informations restent au même endroit, sur ton Pod.',
       labels: {
         publish: 'Publier',
         reflect: 'Réfléchir',
@@ -1518,6 +1519,7 @@ export const messages = {
     },
     actions: {
       title: 'What do you want to do?',
+      intro: 'Choose a verb: your information stays in one place, on your Pod.',
       labels: {
         publish: 'Publish',
         reflect: 'Reflect',

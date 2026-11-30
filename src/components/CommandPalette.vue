@@ -15,6 +15,7 @@
           tabindex="-1"
         >
           <h2 class="palette-title">{{ $t('actions.title') }}</h2>
+          <p class="palette-intro">{{ $t('actions.intro') }}</p>
           <input
             ref="search"
             v-model="query"
@@ -30,8 +31,12 @@
                 class="palette-action"
                 @click="$emit('select', action.id)"
               >
-                <span class="palette-action-label">{{ action.label }}</span>
-                <small class="palette-action-description">{{ action.description }}</small>
+                <span class="palette-action-icon" aria-hidden="true">{{ action.icon }}</span>
+                <span class="palette-action-text">
+                  <span class="palette-action-label">{{ action.label }}</span>
+                  <small class="palette-action-description">{{ action.description }}</small>
+                </span>
+                <span class="palette-action-arrow" aria-hidden="true">→</span>
               </button>
             </li>
           </ul>
@@ -48,8 +53,7 @@
 </template>
 
 <script>
-import { IMPLEMENTED_ACTION_IDS } from '../actions'
-import { actionLabelKey } from '../actions/routes'
+import { actionItems, filterActionItems } from '../actions'
 
 export default {
   name: 'CommandPalette',
@@ -62,19 +66,10 @@ export default {
   },
   computed: {
     actions () {
-      const translate = this.$t.bind(this)
-      return IMPLEMENTED_ACTION_IDS.map((id) => ({
-        id,
-        label: translate(actionLabelKey(id)),
-        description: translate(`actions.descriptions.${id}`)
-      }))
+      return actionItems(this.$t.bind(this))
     },
     filteredActions () {
-      const needle = this.query.trim().toLocaleLowerCase()
-      if (!needle) return this.actions
-      return this.actions.filter((action) =>
-        `${action.label} ${action.description}`.toLocaleLowerCase().includes(needle)
-      )
+      return filterActionItems(this.actions, this.query)
     }
   },
   watch: {
@@ -130,8 +125,14 @@ export default {
 }
 
 .palette-title {
-  margin: 0 0 0.75rem;
-  font-size: 1.15rem;
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+}
+
+.palette-intro {
+  margin: 0 0 0.85rem;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .palette-search {
@@ -153,31 +154,49 @@ export default {
 }
 
 .palette-action {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
   text-align: left;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: #f8fafc;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text);
   cursor: pointer;
 }
 
 .palette-action:hover,
 .palette-action:focus-visible {
-  border-color: #6366f1;
-  background: #eef2ff;
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(25, 118, 210, 0.12);
+}
+
+.palette-action-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.palette-action-text {
+  flex: 1;
 }
 
 .palette-action-label {
   display: block;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .palette-action-description {
   display: block;
-  color: #475569;
-  margin-top: 0.15rem;
+  color: var(--muted);
+  margin-top: 0.1rem;
+}
+
+.palette-action-arrow {
+  color: var(--primary);
+  font-size: 1.1rem;
 }
 
 .palette-empty {

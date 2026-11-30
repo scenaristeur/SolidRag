@@ -52,7 +52,7 @@ valeur de l’information ne dépend pas de l’interface qui l’affiche.
 | 1 | Socle `src/actions/`, registre, i18n des verbes, premiers verbes `publish`, `discuss`, `exploreTopic` | Terminé (tests unitaires inclus) |
 | 2 | Verbes `findPerson` et `learnFrom`, avec composition explicite | Terminé (tests unitaires inclus) |
 | 3 | Service `solidNotifications.js` et verbe `brainstorm`, avec polling en repli | Terminé (tests unitaires inclus) |
-| 4 | Interfaces contextuelles : barre d’actions, palette de commandes, cartes ressource/personne/sujet | Terminé pour la palette et les ressources (tests E2E inclus) ; cartes personne/sujet à enrichir |
+| 4 | Interfaces contextuelles : barre d’actions, palette de commandes, cartes ressource/personne/sujet | Terminé pour la palette, l’encart d’accueil et les ressources (tests E2E inclus) ; cartes personne/sujet à enrichir |
 | 5 | Réévaluation d’une éventuelle séparation physique, uniquement sur besoin avéré | Conditionnel |
 
 Le détail des tâches et leur état d’avancement sont dans [`BACKLOG.md`](./BACKLOG.md).
