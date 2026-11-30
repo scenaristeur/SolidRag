@@ -109,6 +109,7 @@
       :loading="viewer.loading"
       :error="viewer.error"
       show-actions
+      :allowed-actions="viewerActions"
       @close="closeViewer"
       @action="handleViewerAction"
     />
@@ -176,6 +177,12 @@ export default {
     ...mapGetters(['isLoggedIn']),
     isEmpty () {
       return this.results.files.length === 0 && this.results.documents.length === 0
+    },
+    // Depuis le visualiseur d'un document, « publier » et « réfléchir »
+    // appartiennent au flux personnel : on ne les propose pas sur la ressource
+    // de quelqu'un d'autre.
+    viewerActions () {
+      return ['discuss', 'learnFrom', 'exploreTopic', 'brainstorm']
     }
   },
   mounted () {
@@ -306,6 +313,8 @@ export default {
     },
     handleViewerAction ({ id, context }) {
       const author = context.resource?.author || ''
+      const notion = this.viewer.title || this.viewer.url
+
       if (id === 'discuss' && author) {
         this.contactDocument({
           author,
@@ -314,8 +323,24 @@ export default {
         })
         return
       }
-      if (id === 'exploreTopic' || id === 'brainstorm') {
-        this.query = this.viewer.title || this.viewer.url
+
+      if (id === 'learnFrom') {
+        this.closeViewer()
+        this.$router.push({ path: '/discover', query: { notion } })
+        return
+      }
+
+      if (id === 'brainstorm') {
+        this.closeViewer()
+        this.$router.push({
+          path: '/chat',
+          query: { topicUrl: this.viewer.url, topic: this.viewer.title }
+        })
+        return
+      }
+
+      if (id === 'exploreTopic') {
+        this.query = notion
         this.closeViewer()
         this.runSearch()
       }

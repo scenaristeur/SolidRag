@@ -59,7 +59,7 @@
 </template>
 
 <script>
-import { actionItems } from '../actions'
+import { actionItems } from '../actions/presentation'
 
 export default {
   name: 'HomeView',

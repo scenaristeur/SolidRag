@@ -292,10 +292,85 @@
             >
               {{ $t('chat.send') }}
             </button>
+            <button
+              type="button"
+              class="btn btn-outline"
+              :disabled="loading || !userInput.trim()"
+              @click="saveReflection"
+            >
+              {{ $t('chat.reflect') }}
+            </button>
           </div>
         </form>
       </div>
     </div>
+
+    <section class="brainstorm-panel" data-testid="brainstorm-panel">
+      <h3>{{ $t('chat.brainstormTitle') }}</h3>
+      <form class="brainstorm-form" @submit.prevent="startBrainstorm">
+        <input
+          v-model="brainstormTopicUrl"
+          type="url"
+          :placeholder="$t('chat.brainstormTopicUrl')"
+          :aria-label="$t('chat.brainstormTopicUrl')"
+          :disabled="brainstormBusy"
+        />
+        <input
+          v-model="brainstormIdea"
+          type="text"
+          :placeholder="$t('chat.brainstormIdea')"
+          :aria-label="$t('chat.brainstormIdea')"
+          :disabled="brainstormBusy"
+        />
+        <button
+          type="submit"
+          class="btn btn-sm btn-primary"
+          :disabled="brainstormBusy || (!brainstormTopicUrl.trim() && !brainstormIdea.trim())"
+        >
+          {{ $t('chat.brainstormStart') }}
+        </button>
+        <button
+          v-if="brainstormSession"
+          type="button"
+          class="btn btn-sm btn-outline"
+          @click="refreshBrainstorm"
+        >
+          {{ $t('chat.brainstormRefresh') }}
+        </button>
+        <button
+          v-if="brainstormSession"
+          type="button"
+          class="btn btn-sm btn-outline"
+          @click="stopBrainstorm"
+        >
+          {{ $t('chat.brainstormStop') }}
+        </button>
+      </form>
+
+      <p v-if="brainstormError" class="error">{{ brainstormError }}</p>
+      <template v-if="brainstormSnapshot">
+        <p class="hint">{{ $t('chat.brainstormMode', { mode: brainstormSnapshot.mode }) }}</p>
+        <h4>{{ $t('chat.brainstormContributions') }}</h4>
+        <ul class="brainstorm-list coherence-card">
+          <li v-for="item in brainstormSnapshot.contributions" :key="item.url">
+            <strong>{{ item.title || item.url }}</strong>
+            <span class="hint">{{ item.author }} · {{ item.date }}</span>
+            <p>{{ item.body }}</p>
+          </li>
+        </ul>
+        <h4>{{ $t('chat.brainstormUnverified') }}</h4>
+        <ul class="brainstorm-list coherence-card">
+          <li v-for="item in brainstormSnapshot.unverified" :key="item.url">
+            <strong>{{ item.title || item.url }}</strong>
+            <span class="hint">{{ item.signature.status }}</span>
+            <p>{{ item.body }}</p>
+          </li>
+        </ul>
+        <p v-if="!brainstormSnapshot.contributions.length && !brainstormSnapshot.unverified.length" class="empty-state">
+          {{ $t('chat.brainstormEmpty') }}
+        </p>
+      </template>
+    </section>
 
     <div class="chat-info">
       <h3>{{ $t('chat.howItWorks') }}</h3>
@@ -346,8 +421,10 @@ import { detectLanguage, getChatStrings } from '../utils/language'
 import { buildChatHistory } from '../utils/chatHistory'
 import { getUserFacingError } from '../utils/errors'
 import { filterCitedSources, replaceDocumentReferences } from '../utils/chatSources'
-import { readFileInPod } from '../services/solid'
+import { readFileInPod, getPodRoot } from '../services/solid'
 import { getContactSuggestions } from '../services/suggestions'
+import { brainstorm } from '../actions/brainstorm'
+import { reflectOn } from '../actions/reflect'
 import ContactDialog from '../components/ContactDialog.vue'
 import DocumentViewer from '../components/DocumentViewer.vue'
 
@@ -396,6 +473,12 @@ export default {
       suggestionsLoading: false,
       suggestionsError: '',
       showSuggestions: false,
+      brainstormTopicUrl: '',
+      brainstormIdea: '',
+      brainstormSession: null,
+      brainstormSnapshot: null,
+      brainstormBusy: false,
+      brainstormError: '',
       settings: {
         relevance: 'extended',
         method: 'hybrid',
@@ -426,6 +509,11 @@ export default {
     }
   },
   mounted () {
+    // Pré-remplissage depuis un autre verbe (ex. « brainstormer » depuis un document).
+    const { topicUrl, topic } = this.$route.query
+    if (typeof topicUrl === 'string') this.brainstormTopicUrl = topicUrl
+    if (typeof topic === 'string' && topic.trim()) this.brainstormIdea = topic
+
     // Scroll vers le bas quand les messages changent
     this.$nextTick(() => {
       this.scrollToBottom()
@@ -444,6 +532,80 @@ export default {
       this.$nextTick(() => {
         this.$refs.inputField?.focus()
       })
+    },
+
+    async saveReflection () {
+      const body = this.userInput.trim()
+      const author = this.user?.webId
+      if (!body || !author || this.loading) return
+
+      try {
+        const containerUrl = await getPodRoot()
+        await reflectOn({
+          topic: body.slice(0, 120),
+          body,
+          containerUrl,
+          author
+        })
+        notifySuccess(this.$t('chat.reflectionSaved'))
+      } catch (error) {
+        notifyError(this.$t('chat.reflectionError', { error: this.friendlyError(error) }))
+      }
+    },
+
+    async startBrainstorm () {
+      if (this.brainstormBusy) return
+      const topicUrl = this.brainstormTopicUrl.trim()
+      const idea = this.brainstormIdea.trim()
+      if (!topicUrl && !idea) return
+
+      this.brainstormBusy = true
+      this.brainstormError = ''
+      try {
+        if (this.brainstormSession) this.brainstormSession.stop()
+
+        const options = {
+          topic: topicUrl || idea,
+          topicUrl,
+          idea,
+          dependencies: {
+            onUpdate: (snapshot) => { this.brainstormSnapshot = snapshot }
+          }
+        }
+        if (idea) {
+          const author = this.user?.webId
+          if (!author) {
+            notifyError(this.$t('pod.notifications.noWebId'))
+            return
+          }
+          options.containerUrl = await getPodRoot()
+          options.author = author
+        }
+
+        const session = await brainstorm(options)
+        this.brainstormSession = session
+        this.brainstormSnapshot = session.getSnapshot()
+        session.start()
+      } catch (error) {
+        this.brainstormError = this.friendlyError(error)
+      } finally {
+        this.brainstormBusy = false
+      }
+    },
+
+    async refreshBrainstorm () {
+      if (!this.brainstormSession) return
+      try {
+        this.brainstormSnapshot = await this.brainstormSession.refresh()
+      } catch (error) {
+        this.brainstormError = this.friendlyError(error)
+      }
+    },
+
+    stopBrainstorm () {
+      if (!this.brainstormSession) return
+      this.brainstormSession.stop()
+      this.brainstormSession = null
     },
 
     friendlyError (error) {
@@ -1458,6 +1620,45 @@ export default {
 
 .chat-info li {
   margin-bottom: 0.5rem;
+}
+
+.brainstorm-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.brainstorm-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.brainstorm-form input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.brainstorm-list {
+  list-style: none;
+  margin: 0.35rem 0 0.9rem;
+  padding: 0;
+}
+
+.brainstorm-list li {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.brainstorm-list li:last-child {
+  border-bottom: none;
 }
 
 .input-group input:focus-visible,

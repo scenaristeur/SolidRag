@@ -278,7 +278,13 @@ export function normalizeNotification (message = {}) {
   }
 }
 
-function isResourceOrChild (url, topicUrl) {
+/**
+ * Vrai si `url` est la ressource observée ou un de ses enfants directs
+ * (chemin, fragment ou query). Un fichier voisin dans le même dossier n'est
+ * PAS un enfant : le contenu d'une notification ne doit jamais permettre de
+ * suivre une URL arbitraire.
+ */
+export function isResourceOrChild (url, topicUrl) {
   if (!url || !topicUrl) return false
   if (url === topicUrl) return true
   if (topicUrl.endsWith('/')) return url.startsWith(topicUrl)
@@ -347,9 +353,120 @@ export function createTopicPoller ({
   }
 }
 
+/**
+ * Valide une URL de canal. `receiveFrom` est une URL WebSocket (`ws`/`wss`)
+ * pour `WebSocketChannel2023` et HTTP(S) pour `SSEChannel2023`. On refuse les
+ * hôtes locaux, comme pour les services d'abonnement.
+ */
+export function isSafeChannelUrl (url, { protocols = ['https:', 'http:'] } = {}) {
+  try {
+    const parsed = new URL(url)
+    if (!protocols.includes(parsed.protocol)) return false
+    if (parsed.username || parsed.password) return false
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    return ![
+      'localhost',
+      '127.0.0.1',
+      '0.0.0.0',
+      '::1'
+    ].includes(host) && !host.endsWith('.localhost')
+  } catch {
+    return false
+  }
+}
+
+function parseChannelMessage (data) {
+  try {
+    const parsed = typeof data === 'string' ? JSON.parse(data) : data
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Client de canal temps réel. Les constructeurs sont injectables pour les
+ * tests. Renvoie `null` si le canal est inexploitable : l'appelant garde alors
+ * le polling comme repli. Le message reçu n'est jamais une preuve : il est
+ * transmis tel quel à l'action, qui doit relire et vérifier la ressource.
+ */
+export function createNotificationChannel ({
+  channel,
+  onMessage,
+  webSocket: WebSocketImpl = globalThis.WebSocket,
+  eventSource: EventSourceImpl = globalThis.EventSource
+} = {}) {
+  const url = channel?.receiveFrom || ''
+  const type = channel?.type || ''
+  if (!url || typeof onMessage !== 'function') return null
+
+  const listen = (source, event = 'message') => {
+    source.addEventListener(event, (payload) => {
+      const message = parseChannelMessage(payload?.data)
+      if (message) onMessage(message)
+    })
+  }
+
+  if (type === 'WebSocketChannel2023') {
+    if (!isSafeChannelUrl(url, { protocols: ['wss:', 'ws:'] })) return null
+    if (typeof WebSocketImpl !== 'function') return null
+    let socket = null
+    return {
+      mode: 'websocket',
+      start () {
+        if (socket) return socket
+        socket = new WebSocketImpl(url)
+        listen(socket)
+        return socket
+      },
+      stop () {
+        try {
+          socket?.close()
+        } catch {
+          // Fermeture déjà en cours : on ignore.
+        }
+        socket = null
+      },
+      isRunning () {
+        return Boolean(socket)
+      }
+    }
+  }
+
+  if (type === 'SSEChannel2023') {
+    if (!isSafeChannelUrl(url)) return null
+    if (typeof EventSourceImpl !== 'function') return null
+    let source = null
+    return {
+      mode: 'sse',
+      start () {
+        if (source) return source
+        source = new EventSourceImpl(url)
+        listen(source)
+        return source
+      },
+      stop () {
+        try {
+          source?.close()
+        } catch {
+          // Fermeture déjà en cours : on ignore.
+        }
+        source = null
+      },
+      isRunning () {
+        return Boolean(source)
+      }
+    }
+  }
+
+  return null
+}
+
 export default {
   discoverNotificationServices,
   subscribeToTopic,
   normalizeNotification,
-  createTopicPoller
+  createTopicPoller,
+  createNotificationChannel,
+  isResourceOrChild
 }

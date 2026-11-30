@@ -53,7 +53,9 @@
 </template>
 
 <script>
-import { actionItems, filterActionItems } from '../actions'
+import { actionItems, filterActionItems } from '../actions/presentation'
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export default {
   name: 'CommandPalette',
@@ -62,7 +64,7 @@ export default {
   },
   emits: ['select', 'close'],
   data () {
-    return { query: '' }
+    return { query: '', previousFocus: null }
   },
   computed: {
     actions () {
@@ -75,8 +77,11 @@ export default {
   watch: {
     open (isOpen) {
       if (isOpen) {
+        this.previousFocus = document.activeElement
         this.query = ''
         this.$nextTick(() => this.$refs.search?.focus())
+      } else {
+        this.restoreFocus()
       }
     }
   },
@@ -85,13 +90,40 @@ export default {
   },
   beforeUnmount () {
     document.removeEventListener('keydown', this.handleKeydown)
+    this.restoreFocus()
   },
   methods: {
+    restoreFocus () {
+      const target = this.previousFocus
+      this.previousFocus = null
+      if (target && typeof target.focus === 'function' && document.contains(target)) {
+        this.$nextTick(() => target.focus())
+      }
+    },
+    trapFocus (event) {
+      const dialog = this.$refs.dialog
+      if (!dialog) return
+      const items = [...dialog.querySelectorAll(FOCUSABLE)]
+        .filter((element) => element.offsetParent !== null || element === document.activeElement)
+      if (items.length === 0) return
+
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    },
     handleKeydown (event) {
       if (!this.open) return
       if (event.key === 'Escape') {
         event.preventDefault()
         this.$emit('close')
+      } else if (event.key === 'Tab') {
+        this.trapFocus(event)
       } else if (event.key === 'Enter' && this.filteredActions.length > 0) {
         event.preventDefault()
         this.$emit('select', this.filteredActions[0].id)

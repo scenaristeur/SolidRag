@@ -39,6 +39,23 @@ test.describe('Actions sur le Pod', () => {
     await expect(palette).toBeHidden()
   })
 
+  test('la palette garde le focus dans le dialogue et le restitue', async ({ page }) => {
+    await page.goto('/')
+    const launcher = page.getByTestId('command-palette-open')
+    await launcher.click()
+
+    const palette = page.getByRole('dialog', { name: 'Que veux-tu faire ?' })
+    await expect(palette.getByRole('searchbox')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(palette.getByRole('button').last()).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(palette.getByRole('searchbox')).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(palette).toBeHidden()
+    await expect(launcher).toBeFocused()
+  })
+
   test('l’accueil affiche les verbes comme appel à l’action principal', async ({ page }) => {
     await page.goto('/')
 
@@ -89,5 +106,69 @@ test.describe('Actions sur le Pod', () => {
     await bar.getByRole('button', { name: 'Discuter' }).click()
 
     await expect(page.getByRole('heading', { level: 2, name: 'Contacter spoggy32' })).toBeVisible()
+  })
+
+  test('le visualiseur masque les verbes personnels et envoie « apprendre » à la découverte', async ({ page }) => {
+    await page.route('**/v1/search', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [{
+          score: 0.9,
+          chunk: {
+            content: '---\nname: Recherche test\nuri: https://spoggy32.solidcommunity.net/public/recherche.md\nauthor: https://spoggy32.solidcommunity.net/profile/card#me\n---\n\nUn contenu trouvé par la recherche.'
+          }
+        }]
+      })
+    }))
+
+    await login(page)
+    await page.goto('/search')
+    await page.getByLabel('Rechercher un fichier ou un contenu…').fill('note')
+    await page.getByRole('button', { name: 'Rechercher' }).click()
+    await page.locator('.result-card', { hasText: 'Recherche test' })
+      .getByRole('button', { name: 'Voir' }).click()
+
+    const bar = page.getByRole('dialog', { name: 'Recherche test' }).getByTestId('action-bar')
+    await expect(bar.getByRole('button', { name: 'Publier' })).toHaveCount(0)
+    await expect(bar.getByRole('button', { name: 'Réfléchir' })).toHaveCount(0)
+    await bar.getByRole('button', { name: /Apprendre auprès de/ }).click()
+
+    await expect(page).toHaveURL(/\/discover\?notion=/)
+    await expect(page.getByTestId('learn-panel').getByRole('textbox'))
+      .toHaveValue('Recherche test')
+  })
+
+  test('la découverte exécute « trouver une personne » avec les amis du profil', async ({ page }) => {
+    await login(page)
+    await page.goto('/discover')
+
+    const panel = page.getByTestId('learn-panel')
+    await panel.getByRole('textbox').fill('JavaScript')
+    await panel.getByRole('button', { name: 'Trouver une personne' }).click()
+
+    await expect(panel.getByText(/Résultats pour « JavaScript »/)).toBeVisible()
+    await expect(panel.getByText(/Trouver une personne/)).toBeVisible()
+  })
+
+  test('le chat enregistre une réflexion sur le Pod', async ({ page }) => {
+    await login(page)
+    await page.goto('/chat')
+
+    await page.getByLabel('Votre question').fill('Une idée à garder')
+    await page.getByRole('button', { name: 'Réfléchir' }).click()
+
+    await expect(page.getByText('Réflexion enregistrée sur votre Pod.')).toBeVisible()
+  })
+
+  test('le chat pré-remplit le brainstorm depuis une ressource', async ({ page }) => {
+    await login(page)
+    await page.goto('/chat?topicUrl=https%3A%2F%2Falice.example.com%2Fpublic%2Fbrainstorm.md&topic=Solid')
+
+    const panel = page.getByTestId('brainstorm-panel')
+    await expect(panel.getByRole('textbox', { name: 'Ressource à observer (URL)' }))
+      .toHaveValue('https://alice.example.com/public/brainstorm.md')
+    await expect(panel.getByRole('textbox', { name: 'Première idée (facultatif)' }))
+      .toHaveValue('Solid')
   })
 })

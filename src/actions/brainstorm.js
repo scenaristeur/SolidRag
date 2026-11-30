@@ -10,7 +10,7 @@
  * renvoyées séparément et ne doivent jamais être affichées comme vérifiées.
  */
 import { parseDocumentMarkdown } from '../services/document'
-import { readFileInPod, isMockMode } from '../services/solid'
+import { readFileInPod, isMockMode, session } from '../services/solid'
 import { fetchWebIdProfile } from '../services/profile'
 import { getMockProfile } from '../services/profileMock'
 import {
@@ -23,8 +23,10 @@ import {
   subscribeToTopic,
   normalizeNotification,
   isRelevantNotification,
+  isResourceOrChild,
   shouldRefreshResource,
-  createTopicPoller
+  createTopicPoller,
+  createNotificationChannel
 } from '../services/solidNotifications'
 import { publishResource } from './publish'
 import { ACTION_IDS } from './ids'
@@ -76,9 +78,9 @@ async function defaultReadPublicKey (webId) {
  * @param {object} [params.readOptions] Options de lecture (ex. `{ public: true }`).
  * @param {boolean} [params.allowUnsigned] Inclut les idées non signées comme vérifiées (déconseillé).
  * @param {boolean} [params.realtime] Tente un abonnement Solid Notifications.
- * @param {boolean} [params.autoStart] Démarre le polling de repli automatiquement.
+ * @param {boolean} [params.autoStart] Démarre immédiatement le canal ou le polling (opt-in).
  * @param {object} [params.dependencies] Dépendances injectées pour les tests.
- * @returns {Promise<object>} Session avec `refresh`, `handleNotification` et `stop`.
+ * @returns {Promise<object>} Session avec `start`, `refresh`, `handleNotification` et `stop`.
  */
 export async function brainstorm ({
   topic = '',
@@ -91,12 +93,13 @@ export async function brainstorm ({
   readOptions = {},
   allowUnsigned = false,
   realtime = true,
-  autoStart = true,
+  autoStart = false,
   dependencies = {}
 }) {
   const publish = dependencies.publish || publishResource
   const subscribe = dependencies.subscribe || subscribeToTopic
   const createPoller = dependencies.createPoller || createTopicPoller
+  const createChannel = dependencies.createChannel || createNotificationChannel
   const readResource = dependencies.readResource || readFileInPod
   const parseDocument = dependencies.parseDocument || parseDocumentMarkdown
   const createProof = dependencies.createProof || createMessageProof
@@ -146,6 +149,8 @@ export async function brainstorm ({
   const seen = new Set()
   let mode = 'polling'
   let channel = null
+  let channelClient = null
+  let poller = null
   let subscriptionError = ''
 
   const snapshot = () => ({
@@ -197,7 +202,9 @@ export async function brainstorm ({
       const list = verified ? contributions : unverified
       list.unshift(contribution)
     }
-    return snapshot()
+    const current = snapshot()
+    if (typeof dependencies.onUpdate === 'function') dependencies.onUpdate(current)
+    return current
   }
 
   const handleNotification = async (message) => {
@@ -209,17 +216,12 @@ export async function brainstorm ({
       return snapshot()
     }
 
-    let url = watchUrl
+    // Le contenu d'une notification n'est pas une preuve : on ne relit que la
+    // ressource observée ou un de ses enfants (fragment/query/chemin). Une
+    // cible `target` peut rendre la notification pertinente sans autoriser pour
+    // autant la lecture d'un fichier voisin annoncé dans `object`.
     const object = notification.object
-    const base = watchUrl.endsWith('/')
-      ? watchUrl
-      : `${watchUrl.slice(0, watchUrl.lastIndexOf('/') + 1)}`
-    // Le contenu d'une notification n'est pas une preuve : on ne suit un objet
-    // que s'il appartient à la ressource observée, jamais une URL arbitraire.
-    if (object && object !== watchUrl && object.startsWith(base)) {
-      url = object
-    }
-    return recordRefresh(url)
+    return recordRefresh(isResourceOrChild(object, watchUrl) ? object : watchUrl)
   }
 
   if (realtime) {
@@ -227,7 +229,9 @@ export async function brainstorm ({
       const subscription = await subscribe(watchUrl, {
         channelType: dependencies.channelType || '',
         features: dependencies.features || [],
-        fetcher: dependencies.fetcher
+        // Le fetch de session est authentifié (DPoP) : indispensable pour
+        // abonner une ressource privée. Injectable pour les tests.
+        fetcher: dependencies.fetcher || session.fetch
       })
       if (
         subscription.mode === 'subscribed' ||
@@ -241,7 +245,32 @@ export async function brainstorm ({
     }
   }
 
-  let poller = null
+  // Un message de canal n'est jamais une preuve : il déclenche uniquement une
+  // relecture fraîche puis la vérification de la signature dans `handleNotification`.
+  if (mode !== 'polling' && channel) {
+    try {
+      channelClient = createChannel({
+        channel,
+        onMessage: (message) => {
+          handleNotification(message).catch((error) => {
+            if (typeof dependencies.onNotificationError === 'function') {
+              dependencies.onNotificationError(error)
+            }
+          })
+        },
+        ...(dependencies.webSocket ? { webSocket: dependencies.webSocket } : {}),
+        ...(dependencies.eventSource ? { eventSource: dependencies.eventSource } : {})
+      })
+    } catch (error) {
+      subscriptionError = error?.message || String(error)
+    }
+    if (!channelClient) {
+      // Canal inexploitable : le polling est obligatoire en repli.
+      mode = 'polling'
+      channel = null
+    }
+  }
+
   if (mode === 'polling') {
     poller = createPoller({
       topicUrl: watchUrl,
@@ -251,8 +280,14 @@ export async function brainstorm ({
       ...(dependencies.schedule ? { schedule: dependencies.schedule } : {}),
       ...(dependencies.cancel ? { cancel: dependencies.cancel } : {})
     })
-    if (autoStart) poller.start()
   }
+
+  const start = () => {
+    if (channelClient) channelClient.start()
+    else if (poller) poller.start()
+    return mode
+  }
+  if (autoStart) start()
 
   return {
     id: ACTION_IDS.BRAINSTORM,
@@ -263,13 +298,16 @@ export async function brainstorm ({
     participants,
     mode,
     channel,
+    channelMode: channelClient?.mode || '',
     subscriptionError,
     contributions,
     unverified,
+    start,
     refresh: () => recordRefresh(watchUrl),
     handleNotification,
     getSnapshot: snapshot,
     stop: () => {
+      if (channelClient) channelClient.stop()
       if (poller) poller.stop()
     }
   }

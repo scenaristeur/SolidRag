@@ -65,6 +65,29 @@ describe('publishResource', () => {
     })
   })
 
+  it('accepte un nom de fichier explicite et renvoie le Markdown écrit', async () => {
+    const result = await publishResource({
+      containerUrl: 'https://alice.example.com/public/',
+      title: 'Mon idée',
+      body: 'Contenu',
+      author: 'https://alice.example.com/profile/card#me',
+      uri: 'https://alice.example.com/public/idee-1727.md',
+      fileName: 'idee-1727.md',
+      reindex: false
+    })
+
+    expect(mocks.writeFile).toHaveBeenCalledWith(
+      'https://alice.example.com/public/',
+      'idee-1727.md',
+      'markdown publié',
+      'text/markdown;charset=utf-8'
+    )
+    expect(result).toMatchObject({
+      uri: 'https://alice.example.com/public/idee-1727.md',
+      markdown: 'markdown publié'
+    })
+  })
+
   it('peut publier sans indexer (réflexion privée)', async () => {
     const result = await publishResource({
       containerUrl: 'https://alice.example.com/private/',

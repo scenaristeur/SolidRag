@@ -4,9 +4,12 @@ import {
   ACTIVITYSTREAMS_CONTEXT,
   NOTIFICATIONS_CONTEXT,
   buildSubscriptionBody,
+  createNotificationChannel,
   createTopicPoller,
   discoverNotificationServices,
   isRelevantNotification,
+  isResourceOrChild,
+  isSafeChannelUrl,
   isSafeSubscriptionUrl,
   normalizeDescriptionResource,
   normalizeNotification,
@@ -341,5 +344,116 @@ describe('createTopicPoller', () => {
   it('refuse un poller incomplet', () => {
     expect(() => createTopicPoller({})).toThrow('topicUrl requis')
     expect(() => createTopicPoller({ topicUrl: TOPIC })).toThrow('readResource requis')
+  })
+})
+
+describe('isResourceOrChild', () => {
+  it('accepte la ressource observée et ses fragments, queries ou enfants', () => {
+    expect(isResourceOrChild(TOPIC, TOPIC)).toBe(true)
+    expect(isResourceOrChild(`${TOPIC}#idee-1`, TOPIC)).toBe(true)
+    expect(isResourceOrChild(`${TOPIC}?state=1`, TOPIC)).toBe(true)
+    expect(isResourceOrChild(`${TOPIC}/idee-1`, TOPIC)).toBe(true)
+    expect(isResourceOrChild(`${TOPIC}/idee-1`, `${TOPIC}/`)).toBe(true)
+  })
+
+  it('rejette un voisin, un parent ou une autre ressource', () => {
+    expect(isResourceOrChild('https://alice.example.com/public/autre.md', TOPIC)).toBe(false)
+    expect(isResourceOrChild('https://alice.example.com/public', TOPIC)).toBe(false)
+    expect(isResourceOrChild('https://evil.test/note.md', TOPIC)).toBe(false)
+    expect(isResourceOrChild('', TOPIC)).toBe(false)
+    expect(isResourceOrChild(TOPIC, '')).toBe(false)
+  })
+})
+
+describe('isSafeChannelUrl', () => {
+  it('accepte uniquement des canaux distants avec le protocole attendu', () => {
+    expect(isSafeChannelUrl('wss://channel.example.com/1', { protocols: ['wss:'] })).toBe(true)
+    expect(isSafeChannelUrl('https://channel.example.com/events')).toBe(true)
+    expect(isSafeChannelUrl('ws://localhost/1', { protocols: ['ws:'] })).toBe(false)
+    expect(isSafeChannelUrl('wss://user:pass@channel.example.com/1', { protocols: ['wss:'] })).toBe(false)
+    expect(isSafeChannelUrl('ftp://channel.example.com/1')).toBe(false)
+    expect(isSafeChannelUrl('pas-une-url')).toBe(false)
+  })
+})
+
+describe('createNotificationChannel', () => {
+  function fakeSource (instances) {
+    return vi.fn().mockImplementation((url) => {
+      const source = {
+        url,
+        handlers: {},
+        addEventListener: vi.fn((type, callback) => { source.handlers[type] = callback }),
+        close: vi.fn(),
+        emit: (data) => source.handlers.message?.({ data })
+      }
+      instances.push(source)
+      return source
+    })
+  }
+
+  it('consomme un canal WebSocket et transmet les messages analysés', () => {
+    const instances = []
+    const onMessage = vi.fn()
+    const client = createNotificationChannel({
+      channel: {
+        type: 'WebSocketChannel2023',
+        receiveFrom: 'wss://channel.example.com/1'
+      },
+      onMessage,
+      webSocket: fakeSource(instances)
+    })
+
+    expect(client.mode).toBe('websocket')
+    expect(client.isRunning()).toBe(false)
+    const socket = client.start()
+    client.start()
+    expect(instances).toHaveLength(1)
+
+    socket.emit(JSON.stringify({ id: '1', type: 'Update', object: TOPIC }))
+    socket.emit('message invalide')
+    expect(onMessage).toHaveBeenCalledTimes(1)
+    expect(onMessage).toHaveBeenCalledWith({ id: '1', type: 'Update', object: TOPIC })
+
+    client.stop()
+    expect(socket.close).toHaveBeenCalledTimes(1)
+    expect(client.isRunning()).toBe(false)
+  })
+
+  it('consomme un canal SSE', () => {
+    const instances = []
+    const onMessage = vi.fn()
+    const client = createNotificationChannel({
+      channel: {
+        type: 'SSEChannel2023',
+        receiveFrom: 'https://channel.example.com/events'
+      },
+      onMessage,
+      eventSource: fakeSource(instances)
+    })
+
+    expect(client.mode).toBe('sse')
+    const source = client.start()
+    source.emit(JSON.stringify({ id: '2', type: 'Add', object: TOPIC }))
+    expect(onMessage).toHaveBeenCalledWith({ id: '2', type: 'Add', object: TOPIC })
+    client.stop()
+    expect(source.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuse un canal sans URL sûre, sans type connu ou sans adaptateur', () => {
+    expect(createNotificationChannel({ onMessage: vi.fn() })).toBeNull()
+    expect(createNotificationChannel({
+      channel: { type: 'WebSocketChannel2023', receiveFrom: 'ws://localhost/1' },
+      onMessage: vi.fn(),
+      webSocket: fakeSource([])
+    })).toBeNull()
+    expect(createNotificationChannel({
+      channel: { type: 'Inconnu', receiveFrom: 'https://channel.example.com/1' },
+      onMessage: vi.fn()
+    })).toBeNull()
+    expect(createNotificationChannel({
+      channel: { type: 'WebSocketChannel2023', receiveFrom: 'wss://channel.example.com/1' },
+      onMessage: vi.fn(),
+      webSocket: null
+    })).toBeNull()
   })
 })

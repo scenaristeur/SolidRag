@@ -757,6 +757,7 @@ import { confirmAction } from '../services/confirm'
 import { getUserFacingError } from '../utils/errors'
 import { getSavedAccounts } from '../services/accounts'
 import { shareResourceWithAgent } from '../services/sharing'
+import { publishResource } from '../actions/publish'
 import PodBreadcrumbs from '../components/PodBreadcrumbs.vue'
 import DocumentViewer from '../components/DocumentViewer.vue'
 import ActionSheet from '../components/ActionSheet.vue'
@@ -1096,6 +1097,14 @@ export default {
   },
   async mounted () {
     this.webIdInput = import.meta.env.VITE_SOLID_WEB_ID || ''
+    // Pré-remplissage quand on arrive d'un autre verbe (ex. « publier » depuis
+    // une ressource) : l'action s'exécute ensuite depuis ce formulaire.
+    const { title, content } = this.$route.query
+    if (typeof title === 'string' && title.trim()) {
+      this.newDocument.title = title
+      this.showCreateForm = true
+    }
+    if (typeof content === 'string') this.newDocument.content = content
     window.addEventListener('online', this.handleNetworkChange)
     window.addEventListener('offline', this.handleNetworkChange)
     this.refreshOfflineStatus()
@@ -1927,23 +1936,30 @@ export default {
       }
 
       const base = target.endsWith('/') ? target : `${target}/`
-      const filename = `${this.slugify(this.newDocument.title)}-${Date.now()}.md`
-      const documentUrl = `${base}${encodeURIComponent(filename)}`
+      const fileName = `${this.slugify(this.newDocument.title)}-${Date.now()}.md`
+      const documentUrl = `${base}${encodeURIComponent(fileName)}`
       const date = new Date().toISOString()
-      const markdown = buildDocumentMarkdown({
-        uri: documentUrl,
-        title: this.newDocument.title,
-        body: this.newDocument.content,
-        author: webId,
-        date
-      })
 
       this.isLoading = true
       let indexWarning = ''
+      let markdown = ''
 
       try {
-        // 1. Écriture du document (frontmatter YAML-LD inclus) sur le Pod
-        await this.writeText(documentUrl, markdown, 'text/markdown;charset=utf-8')
+        // Écriture via l'action « publier » : le Markdown, le frontmatter et
+        // l'URI canonique sont construits au même endroit que pour les autres
+        // verbes. `createFile` conserve le suivi des écritures hors ligne.
+        const published = await publishResource({
+          containerUrl: base,
+          uri: documentUrl,
+          fileName,
+          title: this.newDocument.title,
+          body: this.newDocument.content,
+          author: webId,
+          date,
+          reindex: false,
+          dependencies: { writeFile: this.createFile }
+        })
+        markdown = published.markdown
       } catch (error) {
         console.error('Erreur lors de la création du document:', error)
         notifyError(this.$t('pod.notifications.createError', { error: this.friendlyError(error) }))
@@ -1956,7 +1972,7 @@ export default {
           // 2. Indexation dans la collection Albert publique du projet
           await uploadDocument({
             content: markdown,
-            fileName: filename,
+            fileName,
             metadata: buildDocumentMetadata({
               uri: documentUrl,
               author: webId,

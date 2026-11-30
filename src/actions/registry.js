@@ -62,7 +62,7 @@ export const ACTIONS = Object.freeze({
     id: ACTION_IDS.BRAINSTORM,
     labelKey: 'actions.labels.brainstorm',
     descriptionKey: 'actions.descriptions.brainstorm',
-    contexts: ['topic'],
+    contexts: ['topic', 'resource'],
     run: brainstorm
   }
 })

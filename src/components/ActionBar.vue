@@ -15,20 +15,23 @@
 </template>
 
 <script>
-import { availableActionIds } from '../actions'
-import { ACTIONS } from '../actions/registry'
+import { ACTIONS, availableActionIds } from '../actions/registry'
 import { actionLabelKey } from '../actions/routes'
 
 export default {
   name: 'ActionBar',
   props: {
-    context: { type: Object, default: () => ({}) }
+    context: { type: Object, default: () => ({}) },
+    /** Limite les verbes proposés (ex. pas de publication depuis le visualiseur). */
+    allowed: { type: Array, default: null }
   },
   emits: ['select'],
   computed: {
     actions () {
       const translate = this.$t.bind(this)
-      return availableActionIds(this.context).map((id) => ({
+      const ids = availableActionIds(this.context)
+      const visible = this.allowed ? ids.filter((id) => this.allowed.includes(id)) : ids
+      return visible.map((id) => ({
         id,
         label: translate(actionLabelKey(id)),
         description: translate(ACTIONS[id].descriptionKey)

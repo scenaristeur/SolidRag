@@ -92,6 +92,7 @@
           <div v-if="showActions && isText" class="viewer-actions">
             <ActionBar
               :context="actionContext"
+              :allowed="allowedActions"
               @select="(id) => $emit('action', { id, context: actionContext })"
             />
           </div>
@@ -119,7 +120,9 @@ export default {
     loading: { type: Boolean, default: false },
     error: { type: String, default: '' },
     publicResource: { type: Boolean, default: false },
-    showActions: { type: Boolean, default: false }
+    showActions: { type: Boolean, default: false },
+    /** Verbes autorisés dans la barre contextuelle (tous si `null`). */
+    allowedActions: { type: Array, default: null }
   },
   emits: ['close', 'action'],
   data () {

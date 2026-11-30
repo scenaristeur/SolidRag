@@ -23,13 +23,32 @@ function documentMarkdown (body = 'Une idée', proof = null) {
   })
 }
 
+function fakeWebSocket (instances = []) {
+  return vi.fn().mockImplementation((url) => {
+    const socket = {
+      url,
+      handlers: {},
+      addEventListener: vi.fn((type, callback) => { socket.handlers[type] = callback }),
+      close: vi.fn(),
+      emit: (data) => socket.handlers.message?.({ data })
+    }
+    instances.push(socket)
+    return socket
+  })
+}
+
 function setup (overrides = {}) {
   return {
     readResource: vi.fn().mockResolvedValue(documentMarkdown()),
     subscribe: vi.fn().mockResolvedValue({
       mode: 'subscribed',
-      channel: { id: 'channel-1', type: 'WebSocketChannel2023' }
+      channel: {
+        id: 'channel-1',
+        type: 'WebSocketChannel2023',
+        receiveFrom: 'wss://channel.example.com/1'
+      }
     }),
+    webSocket: fakeWebSocket(),
     createPoller: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
     createProof: vi.fn().mockResolvedValue({ type: 'JsonWebSignature2020' }),
     verifyProof: vi.fn().mockResolvedValue({ status: SIGNATURE_STATUS.VERIFIED }),
@@ -107,7 +126,9 @@ describe('brainstorm', () => {
     expect(session.ideaUrl).toBe(NOTE_URL)
   })
 
-  it('utilise un abonnement Solid Notifications quand il est disponible', async () => {
+  it('utilise un abonnement authentifié et consomme le canal quand il est disponible', async () => {
+    const sockets = []
+    dependencies.webSocket = fakeWebSocket(sockets)
     const session = await brainstorm({
       topic: 'Solid',
       topicUrl: NOTE_URL,
@@ -116,11 +137,21 @@ describe('brainstorm', () => {
 
     expect(dependencies.subscribe).toHaveBeenCalledWith(
       NOTE_URL,
-      expect.objectContaining({ channelType: '' })
+      expect.objectContaining({ channelType: '', fetcher: expect.any(Function) })
     )
     expect(session.mode).toBe('subscribed')
-    expect(session.channel).toEqual({ id: 'channel-1', type: 'WebSocketChannel2023' })
+    expect(session.channelMode).toBe('websocket')
+    expect(session.channel).toMatchObject({ id: 'channel-1', type: 'WebSocketChannel2023' })
     expect(dependencies.createPoller).not.toHaveBeenCalled()
+
+    expect(sockets).toEqual([])
+    session.start()
+    expect(sockets).toHaveLength(1)
+    sockets[0].emit(JSON.stringify(notification()))
+    await vi.waitFor(() => expect(dependencies.readResource).toHaveBeenCalled())
+
+    session.stop()
+    expect(sockets[0].close).toHaveBeenCalledTimes(1)
   })
 
   it('relit avec cache no-store et vérifie la signature après un Update', async () => {
@@ -207,6 +238,35 @@ describe('brainstorm', () => {
     expect(snapshot.contributions[0].url).toBe(childUrl)
   })
 
+  it('accepte un enfant query sans confondre un fichier voisin', async () => {
+    const childUrl = `${NOTE_URL}?etat=2`
+    const sibling = 'https://alice.example.com/public/autre.md'
+    const session = await brainstorm({
+      topic: 'Solid',
+      topicUrl: NOTE_URL,
+      dependencies
+    })
+
+    await session.handleNotification(notification('Update', childUrl))
+    expect(dependencies.readResource).toHaveBeenCalledWith(childUrl, {
+      cache: 'no-store',
+      fresh: true
+    })
+
+    // Une cible pertinente ne doit pas autoriser la lecture d'un voisin.
+    dependencies.readResource.mockClear()
+    const withTarget = {
+      ...notification('Update', sibling),
+      target: NOTE_URL
+    }
+    await session.handleNotification(withTarget)
+    expect(dependencies.readResource).toHaveBeenCalledTimes(1)
+    expect(dependencies.readResource).toHaveBeenCalledWith(NOTE_URL, {
+      cache: 'no-store',
+      fresh: true
+    })
+  })
+
   it('deduplique les relectures identiques', async () => {
     const session = await brainstorm({
       topic: 'Solid',
@@ -229,6 +289,7 @@ describe('brainstorm', () => {
     const session = await brainstorm({
       topic: 'Solid',
       topicUrl: NOTE_URL,
+      autoStart: true,
       dependencies
     })
 
@@ -237,6 +298,43 @@ describe('brainstorm', () => {
     expect(start).toHaveBeenCalledTimes(1)
     session.stop()
     expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('ne démarre rien avant un appel explicite à start()', async () => {
+    const start = vi.fn()
+    dependencies.subscribe = vi.fn().mockRejectedValue(new Error('Pas de notifications'))
+    dependencies.createPoller = vi.fn(() => ({ start, stop: vi.fn() }))
+
+    const session = await brainstorm({
+      topic: 'Solid',
+      topicUrl: NOTE_URL,
+      dependencies
+    })
+
+    expect(start).not.toHaveBeenCalled()
+    session.start()
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
+  it('retombe sur le polling si le type de canal n’est pas exploitable', async () => {
+    dependencies.subscribe = vi.fn().mockResolvedValue({
+      mode: 'existing-channel',
+      channel: {
+        id: 'channel-1',
+        type: 'CanalInconnu',
+        receiveFrom: 'https://channel.example.com/1'
+      }
+    })
+
+    const session = await brainstorm({
+      topic: 'Solid',
+      topicUrl: NOTE_URL,
+      dependencies
+    })
+
+    expect(session.mode).toBe('polling')
+    expect(session.channel).toBeNull()
+    expect(dependencies.createPoller).toHaveBeenCalledTimes(1)
   })
 
   it('n’abonne pas quand le temps réel est désactivé', async () => {

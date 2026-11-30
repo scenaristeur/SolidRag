@@ -28,6 +28,9 @@ applications séparées.
 - [x] Service `src/services/solidNotifications.js` : découverte `describedby`, abonnement, normalisation ActivityStreams.
 - [x] Relecture de la ressource avec `cache: 'no-store'` et vérification de signature à chaque notification.
 - [x] Polling en repli quand le serveur n’expose pas de canal.
+- [x] Consommation réelle des canaux WebSocket/SSE (`createNotificationChannel`) avec fetch de session authentifié.
+- [x] Filtrage strict `isResourceOrChild` : une notification ne peut faire relire qu’une ressource ou un enfant direct.
+- [x] Démarrage explicite (`start()`/`stop()`) au lieu d’un polling automatique.
 - [x] Verbe `brainstorm` et tests associés.
 
 ### Phase 4 — Interfaces
@@ -36,7 +39,10 @@ applications séparées.
 - [x] Encart « Que veux-tu faire ? » sur la page d’accueil, avec les sept verbes
   et leurs descriptions, partageant la même source de présentation que la palette.
 - [x] Bouton d’en-tête avec libellé visible (cœur du système, accessible partout).
-- [x] Tests E2E des parcours par verbe, de l’accueil et du libellé d’en-tête.
+- [x] Exécution des verbes depuis l’UI : publication (Pod), réflexion et brainstorm (chat), trouver/apprendre (découverte).
+- [x] Filtrage des verbes du visualiseur et pré-remplissage des vues cibles par query.
+- [x] Piège de focus et restitution du focus dans la palette de commandes.
+- [x] Tests E2E des parcours par verbe, de l’accueil, du focus et du libellé d’en-tête.
 
 ### Phase 5 — Conditionnel
 - [ ] Réévaluer une séparation physique seulement si un besoin concret apparaît.

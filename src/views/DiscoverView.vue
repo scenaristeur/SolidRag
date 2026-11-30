@@ -70,6 +70,63 @@
         {{ $t('common.loading') }}
       </p>
 
+      <!-- Les verbes s'exécutent ici, avec les amis déjà découverts comme contexte. -->
+      <section class="discovery-section learn-panel" data-testid="learn-panel">
+        <h3>{{ $t('discover.learnTitle') }}</h3>
+        <form class="inline-form learn-form" @submit.prevent="runLearn">
+          <input
+            v-model="learnNotion"
+            type="text"
+            :placeholder="$t('discover.learnPlaceholder')"
+            :aria-label="$t('discover.learnPlaceholder')"
+            :disabled="learnBusy"
+          />
+          <button
+            type="submit"
+            class="btn btn-sm btn-primary"
+            :disabled="learnBusy || !learnNotion.trim()"
+          >
+            {{ learnBusy ? $t('common.loading') : $t('discover.learnSubmit') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            :disabled="learnBusy || !learnNotion.trim()"
+            @click="runFindPerson"
+          >
+            {{ $t('discover.findPersonSubmit') }}
+          </button>
+        </form>
+
+        <p v-if="learnError" class="error">{{ learnError }}</p>
+        <template v-if="learnResult">
+          <p class="hint">
+            {{ $t('discover.learnResultTitle', { notion: learnResult.notion }) }}
+          </p>
+          <p v-if="learnResult.people.length === 0 && learnResult.resources.length === 0" class="empty-state">
+            {{ $t('discover.learnEmpty') }}
+          </p>
+          <ul v-else class="card-list learn-results">
+            <li
+              v-for="person in learnResult.people"
+              :key="`learn-person-${person.webId}`"
+              class="suggested-friend"
+            >
+              <strong>{{ person.name || authorName(person.webId) }}</strong>
+              <span class="hint">{{ person.webId }}</span>
+            </li>
+            <li
+              v-for="(resource, index) in learnResult.resources"
+              :key="`learn-resource-${index}-${resource.uri}`"
+              class="resource-item"
+            >
+              <strong>{{ resource.title }}</strong>
+              <span v-if="resource.author" class="hint">{{ authorName(resource.author) }}</span>
+            </li>
+          </ul>
+        </template>
+      </section>
+
       <section
         v-if="!discoveryLoading && !discoveryError && friends.length === 0"
         class="empty-state"
@@ -414,6 +471,8 @@ import { notifyError, notifySuccess } from '../services/notifications'
 import { confirmAction } from '../services/confirm'
 import { getUserFacingError } from '../utils/errors'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
+import { findPerson } from '../actions/findPerson'
+import { learnFrom } from '../actions/learnFrom'
 import DocumentViewer from '../components/DocumentViewer.vue'
 import ContactDialog from '../components/ContactDialog.vue'
 import ModalSheet from '../components/ModalSheet.vue'
@@ -428,6 +487,10 @@ export default {
   data () {
     return {
       filter: '',
+      learnNotion: '',
+      learnBusy: false,
+      learnError: '',
+      learnResult: null,
       newFriendWebId: '',
       newSkillName: '',
       profileBusy: false,
@@ -507,6 +570,9 @@ export default {
     }
   },
   mounted () {
+    // Pré-remplissage depuis un autre verbe (ex. « apprendre » depuis un document).
+    const notion = this.$route.query.notion
+    if (typeof notion === 'string' && notion.trim()) this.learnNotion = notion
     if (this.isLoggedIn) this.loadDiscovery()
   },
   methods: {
@@ -520,6 +586,41 @@ export default {
 
     refresh () {
       this.loadDiscovery(true)
+    },
+
+    async runLearn () {
+      const notion = this.learnNotion.trim()
+      if (!notion || this.learnBusy) return
+
+      this.learnBusy = true
+      this.learnError = ''
+      try {
+        this.learnResult = await learnFrom({
+          notion,
+          friends: this.friends,
+          need: this.activeNeed || ''
+        })
+      } catch (error) {
+        this.learnError = this.friendlyError(error)
+      } finally {
+        this.learnBusy = false
+      }
+    },
+
+    runFindPerson () {
+      const topic = this.learnNotion.trim()
+      if (!topic || this.learnBusy) return
+
+      this.learnError = ''
+      this.learnResult = {
+        notion: topic,
+        people: findPerson({
+          topic,
+          friends: this.friends,
+          need: this.activeNeed || ''
+        }),
+        resources: []
+      }
     },
 
     async addFriend () {

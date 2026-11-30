@@ -36,13 +36,14 @@ export function toFileName (title = '') {
  * @param {string} params.body Corps Markdown.
  * @param {string} params.author WebID de l'auteur.
  * @param {string} [params.uri] URI canonique (déduite du conteneur sinon).
+ * @param {string} [params.fileName] Nom de fichier explicite (sinon dérivé du titre).
  * @param {string} [params.date] Date ISO 8601.
  * @param {string|null} [params.parentUri] Parent d'un éventuel fork.
  * @param {string[]} [params.forkUris] Forks descendants.
  * @param {object|null} [params.proof] Preuve ES256 à insérer dans le frontmatter.
  * @param {boolean} [params.reindex] Indexer dans Albert (défaut : true).
  * @param {object} [params.dependencies] Dépendances injectées pour les tests.
- * @returns {Promise<{id: string, url: string, fileName: string, uri: string, indexed: boolean, indexError?: string}>}
+ * @returns {Promise<{id: string, url: string, fileName: string, uri: string, markdown: string, indexed: boolean, indexError?: string}>}
  */
 export async function publishResource ({
   containerUrl,
@@ -50,6 +51,7 @@ export async function publishResource ({
   body,
   author,
   uri,
+  fileName: requestedFileName = '',
   date = new Date().toISOString(),
   parentUri = null,
   forkUris = [],
@@ -68,7 +70,7 @@ export async function publishResource ({
     buildMetadata = buildDocumentMetadata
   } = dependencies
 
-  const fileName = toFileName(title)
+  const fileName = String(requestedFileName || '').trim() || toFileName(title)
   const normalizedContainer = String(containerUrl).replace(/\/+$/, '')
   const documentUri = uri || `${normalizedContainer}/${fileName}`
 
@@ -95,6 +97,7 @@ export async function publishResource ({
     url,
     fileName: String(url || '').split('/').pop() || fileName,
     uri: documentUri,
+    markdown,
     indexed: false
   }
 
