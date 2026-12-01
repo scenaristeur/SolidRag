@@ -6,10 +6,10 @@ import { ACTION_ICONS, actionItems, filterActionItems } from './presentation'
 const translate = (key) => i18n.global.t(key)
 
 describe('actionItems', () => {
-  it('expose les sept verbes avec libellé, description, icône et route', () => {
+  it('expose les huit verbes avec libellé, description, icône et route', () => {
     const items = actionItems(translate)
 
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(8)
     expect(items.map((item) => item.id)).toEqual([
       'publish',
       'reflect',
@@ -17,13 +17,14 @@ describe('actionItems', () => {
       'findPerson',
       'learnFrom',
       'exploreTopic',
-      'brainstorm'
+      'brainstorm',
+      'reveal'
     ])
     for (const item of items) {
       expect(item.label).toBeTruthy()
       expect(item.description).toBeTruthy()
       expect(item.icon).toBe(ACTION_ICONS[item.id])
-      expect(item.route).toMatch(/^\/(pod|inbox|discover|search|chat)$/)
+      expect(item.route).toMatch(/^\/(pod|inbox|discover|search|chat|carnet)$/)
     }
   })
 

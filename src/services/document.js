@@ -26,6 +26,7 @@ const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
  * @param {string|null} [params.parentUri] URI du document parent (fork).
  * @param {string[]} [params.forkUris] URI des forks descendants.
  * @param {object|null} [params.proof] Preuve ES256 du document.
+ * @param {string} [params.type] Type du document (défaut : « Document »).
  * @returns {object}
  */
 export function buildDocumentFrontmatter ({
@@ -35,11 +36,12 @@ export function buildDocumentFrontmatter ({
   date = new Date().toISOString(),
   parentUri = null,
   forkUris = [],
-  proof = null
+  proof = null,
+  type = 'Document'
 }) {
   const frontmatter = {
     '@context': DOCUMENT_CONTEXT,
-    type: 'Document',
+    type,
     uri,
     name: title,
     author,
@@ -62,6 +64,7 @@ export function buildDocumentFrontmatter ({
  * @param {string|null} [params.parentUri] URI du parent.
  * @param {string[]} [params.forkUris] URI des forks.
  * @param {object|null} [params.proof] Preuve ES256 du document.
+ * @param {string} [params.type] Type du document (défaut : « Document »).
  * @returns {string} Document Markdown complet.
  */
 export function buildDocumentMarkdown ({
@@ -72,7 +75,8 @@ export function buildDocumentMarkdown ({
   date = new Date().toISOString(),
   parentUri = null,
   forkUris = [],
-  proof = null
+  proof = null,
+  type = 'Document'
 }) {
   const frontmatter = buildDocumentFrontmatter({
     uri,
@@ -81,7 +85,8 @@ export function buildDocumentMarkdown ({
     date,
     parentUri,
     forkUris,
-    proof
+    proof,
+    type
   })
   const yamlText = yaml.dump(frontmatter, {
     lineWidth: -1,
@@ -183,6 +188,143 @@ export function parseNeedCollectionMarkdown (markdown) {
 }
 
 /**
+ * Construit le corps Markdown d'une réalisation / expérience.
+ * Aucun champ de contribution, de score ou de mérite : seulement ce qui a été
+ * rendu possible et ce qui en a été appris.
+ *
+ * @param {object} params
+ * @param {string} [params.question] Question d'entrée.
+ * @param {string} [params.place] Lieu de l'expérience.
+ * @param {string} [params.resources] Ressources mobilisées.
+ * @param {string} [params.happened] Ce qui s'est passé.
+ * @param {string} [params.learned] Ce qu'on a appris.
+ * @returns {string}
+ */
+export function buildExperienceBody ({
+  question = '',
+  place = '',
+  resources = '',
+  happened = '',
+  learned = ''
+} = {}) {
+  const sections = [
+    ['Question d’entrée', question],
+    ['Lieu', place],
+    ['Ressources mobilisées', resources],
+    ['Ce qui s’est passé', happened],
+    ['Ce qu’on a appris', learned]
+  ]
+    .map(([heading, value]) => [heading, String(value || '').trim()])
+    .filter(([, value]) => value)
+
+  return sections
+    .map(([heading, value]) => `## ${heading}\n\n${value}`)
+    .join('\n\n')
+}
+
+/**
+ * Construit le document Markdown du carnet des possibles.
+ * Ce fichier est volontairement lisible tel quel : il ne contient que des
+ * entrées Markdown, sans compteur ni classement.
+ *
+ * @param {object} params
+ * @param {string} params.uri URI publique du carnet.
+ * @param {Array} params.entries Entrées du carnet.
+ * @param {string} [params.date] Date ISO de mise à jour.
+ * @returns {string}
+ */
+export function buildCarnetCollectionMarkdown ({
+  uri,
+  entries = [],
+  date = new Date().toISOString()
+}) {
+  const frontmatter = {
+    '@context': DOCUMENT_CONTEXT,
+    type: 'CarnetCollection',
+    uri,
+    name: 'Carnet des possibles',
+    date,
+    count: entries.length
+  }
+
+  const yamlText = yaml.dump(frontmatter, {
+    lineWidth: -1,
+    noRefs: true,
+    sortKeys: false
+  })
+
+  const body = entries
+    .map((entry, index) => {
+      const author = entry.author || ''
+      const authorName = entry.authorName || getWebIdDisplayName(author)
+      const authorProfile = getWebIdProfileUrl(author)
+
+      return [
+        `## Possible ${index + 1}`,
+        entry.id ? `ID : ${entry.id}` : '',
+        `Genre : ${entry.kind || 'envie'}`,
+        entry.title ? `Titre : ${entry.title}` : '',
+        `Auteur : ${authorName}`,
+        authorProfile ? `Profil : ${authorProfile}` : '',
+        author ? `WebID : ${author}` : '',
+        `Date : ${entry.date || ''}`,
+        entry.availability ? `Disponibilité : ${entry.availability}` : '',
+        entry.url ? `Lien : ${entry.url}` : '',
+        `Possible : ${entry.text || entry.title || ''}`
+      ].filter(Boolean).join('\n')
+    })
+    .join('\n\n')
+
+  return `---\n${yamlText}---\n\n${body}\n`
+}
+
+/**
+ * Relit les entrées du carnet depuis son document Markdown.
+ * @param {string} markdown
+ * @returns {Array<object>}
+ */
+export function parseCarnetCollectionMarkdown (markdown) {
+  const { frontmatter, body } = parseDocumentMarkdown(markdown)
+  if (frontmatter.type !== 'CarnetCollection') return []
+
+  return body
+    .split(/^## Possible \d+\s*$/m)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      const fields = {}
+      let currentKey = null
+
+      for (const line of block.split(/\r?\n/)) {
+        const match = line.match(/^([A-Za-zÀ-ÿ]+)\s*:\s?(.*)$/)
+        if (match) {
+          currentKey = match[1].toLowerCase()
+          fields[currentKey] = match[2]
+        } else if (currentKey) {
+          fields[currentKey] = `${fields[currentKey]}\n${line}`.trim()
+        }
+      }
+
+      const rawId = (fields.id || '').trim()
+      return {
+        id: /^\d+$/.test(rawId) ? Number(rawId) : rawId,
+        kind: (fields.genre || 'envie').trim(),
+        title: (fields.titre || '').trim(),
+        text: (fields.possible || '').trim(),
+        author: (fields.webid || fields.profil || '').trim(),
+        authorName: (fields.auteur || '').trim(),
+        date: (fields.date || '').trim(),
+        availability: (fields['disponibilité'] || fields.disponibilite || '').trim(),
+        url: (fields.lien || '').trim(),
+        shared: true
+      }
+    })
+    .filter((entry) =>
+      entry.text || entry.title || entry.url || entry.availability
+    )
+}
+
+/**
  * Sépare le frontmatter YAML-LD du corps Markdown.
  * @param {string} markdown Document Markdown complet.
  * @returns {{ frontmatter: object, body: string }}
@@ -218,6 +360,7 @@ export function parseDocumentMarkdown (markdown) {
  * @param {string} [params.date] Date ISO 8601.
  * @param {string|null} [params.parentUri] URI du parent.
  * @param {string[]} [params.forkUris] URI des forks.
+ * @param {string} [params.type] Type du document.
  * @returns {object}
  */
 export function buildDocumentMetadata ({
@@ -225,10 +368,14 @@ export function buildDocumentMetadata ({
   author,
   date = new Date().toISOString(),
   parentUri = null,
-  forkUris = []
+  forkUris = [],
+  type = ''
 }) {
   const metadata = { uri, author, date }
 
+  if (type) {
+    metadata.type = type
+  }
   if (parentUri) {
     metadata.parent_uri = parentUri
   }

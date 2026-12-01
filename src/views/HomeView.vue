@@ -1,5 +1,6 @@
 <template>
   <div class="home">
+    <p class="home-kicker">{{ $t('home.kicker') }}</p>
     <h2>{{ $t('home.title') }}</h2>
     <p>{{ $t('home.intro') }}</p>
 
@@ -54,6 +55,7 @@
       <router-link to="/pod" class="btn btn-primary">{{ $t('home.cta.pod') }}</router-link>
       <router-link to="/chat" class="btn btn-secondary">{{ $t('home.cta.chat') }}</router-link>
       <router-link to="/needs" class="btn btn-outline">{{ $t('home.cta.needs') }}</router-link>
+      <router-link to="/carnet" class="btn btn-outline">{{ $t('home.cta.experience') }}</router-link>
     </div>
   </div>
 </template>
@@ -75,6 +77,15 @@ export default {
 .home {
   max-width: 900px;
   margin: 0 auto;
+}
+
+.home-kicker {
+  margin-bottom: 0.35rem;
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .action-hero {

@@ -16,7 +16,8 @@ export const ACTION_ICONS = Object.freeze({
   findPerson: '🧭',
   learnFrom: '🎓',
   exploreTopic: '🔎',
-  brainstorm: '✨'
+  brainstorm: '✨',
+  reveal: '🌱'
 })
 
 /**

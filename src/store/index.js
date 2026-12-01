@@ -10,6 +10,13 @@ import {
   syncSharedNeedsToAlbert
 } from '../services/needs'
 import { loadFriendDiscovery } from '../services/friends'
+import {
+  buildCarnetView,
+  getSharedCarnetUrl,
+  loadSharedCarnetFromPod,
+  saveSharedCarnetToPod,
+  syncSharedCarnetToAlbert
+} from '../services/carnet'
 
 const ACTIVE_NEED_KEY = 'solid-active-need'
 const PERSONAL_NEEDS_KEY = 'solid-personal-needs'
@@ -62,6 +69,53 @@ async function enrichNeeds (needs) {
   }))
 }
 
+async function syncSharedCarnet (commit, entries) {
+  let saved
+
+  try {
+    saved = await saveSharedCarnetToPod(entries)
+    commit('SET_SHARED_CARNET_URL', saved.url)
+  } catch (error) {
+    console.warn('Publication du carnet impossible :', error.message)
+    commit(
+      'SET_CARNET_ERROR',
+      t('carnetPublishFailed', { error: error.message || error })
+    )
+    return { success: false, saved: false, error, count: entries.length }
+  }
+
+  try {
+    await syncSharedCarnetToAlbert(entries, saved.url, saved.markdown)
+    commit('SET_CARNET_ERROR', '')
+    commit('SET_CARNET_SYNC', {
+      count: entries.length,
+      syncedAt: new Date().toISOString()
+    })
+    return {
+      success: true,
+      saved: true,
+      indexed: true,
+      url: saved.url,
+      count: entries.length
+    }
+  } catch (error) {
+    console.warn('Indexation Albert du carnet impossible :', error.message)
+    commit(
+      'SET_CARNET_ERROR',
+      t('carnetIndexFailed', { error: error.message || error })
+    )
+    // Le Markdown public est bien écrit : le carnet reste lisible sans Albert.
+    return {
+      success: true,
+      saved: true,
+      indexed: false,
+      error,
+      url: saved.url,
+      count: entries.length
+    }
+  }
+}
+
 async function syncSharedNeeds (commit, needs) {
   const sharedNeeds = needs.filter((need) => need.shared)
   let saved
@@ -108,6 +162,14 @@ export default createStore({
       count: 0,
       syncedAt: ''
     },
+    carnetEntries: [],
+    sharedCarnetUrl: '',
+    carnetSync: {
+      count: 0,
+      syncedAt: ''
+    },
+    carnetError: '',
+    carnetLoading: false,
     friends: [],
     friendNeeds: [],
     friendResources: [],
@@ -161,6 +223,36 @@ export default createStore({
     SET_SHARE_ERROR (state, message) {
       state.shareError = message
     },
+    SET_CARNET_ENTRIES (state, entries) {
+      state.carnetEntries = entries
+    },
+    ADD_CARNET_ENTRY (state, entry) {
+      state.carnetEntries.push(entry)
+    },
+    REMOVE_CARNET_ENTRY (state, entryId) {
+      state.carnetEntries = state.carnetEntries.filter(
+        (entry) => entry.id !== entryId
+      )
+    },
+    SET_SHARED_CARNET_URL (state, url) {
+      state.sharedCarnetUrl = url
+    },
+    SET_CARNET_SYNC (state, sync) {
+      state.carnetSync = sync
+    },
+    SET_CARNET_ERROR (state, message) {
+      state.carnetError = message
+    },
+    SET_CARNET_LOADING (state, loading) {
+      state.carnetLoading = loading
+    },
+    CLEAR_CARNET (state) {
+      state.carnetEntries = []
+      state.sharedCarnetUrl = ''
+      state.carnetSync = { count: 0, syncedAt: '' }
+      state.carnetError = ''
+      state.carnetLoading = false
+    },
     /**
      * Efface uniquement l'état lié au Pod courant. Les besoins personnels et le
      * besoin actif restent dans localStorage et survivent au changement de
@@ -171,6 +263,11 @@ export default createStore({
       state.sharedNeedsUrl = ''
       state.sharedNeedsSync = { count: 0, syncedAt: '' }
       state.shareError = ''
+      state.carnetEntries = []
+      state.sharedCarnetUrl = ''
+      state.carnetSync = { count: 0, syncedAt: '' }
+      state.carnetError = ''
+      state.carnetLoading = false
     },
     SET_DISCOVERY (state, { friends = [], needs = [], resources = [], ownSkills = [], loadedAt = '' }) {
       state.friends = friends
@@ -231,6 +328,7 @@ export default createStore({
       commit('SET_USER', null)
       commit('SET_ACTIVE_NEED', null)
       commit('CLEAR_DISCOVERY')
+      commit('CLEAR_CARNET')
       clearProfileCache()
     },
     async loadNeeds ({ commit }) {
@@ -322,6 +420,67 @@ export default createStore({
       }
       return result
     },
+    async loadCarnet ({ commit }) {
+      commit('SET_CARNET_LOADING', true)
+      commit('SET_CARNET_ERROR', '')
+      try {
+        const result = await loadSharedCarnetFromPod()
+        commit('SET_CARNET_ENTRIES', result.entries)
+
+        try {
+          commit('SET_SHARED_CARNET_URL', await getSharedCarnetUrl())
+        } catch {
+          commit('SET_SHARED_CARNET_URL', '')
+        }
+
+        commit('SET_CARNET_SYNC', {
+          count: result.entries.length,
+          syncedAt: result.source === 'markdown' ? new Date().toISOString() : ''
+        })
+      } catch (error) {
+        console.warn('Chargement du carnet impossible :', error.message)
+        commit('SET_CARNET_ENTRIES', [])
+      } finally {
+        commit('SET_CARNET_LOADING', false)
+      }
+    },
+    async addCarnetEntry ({ commit, state }, entry) {
+      const info = getSessionInfo()
+      if (!info.isLoggedIn || !info.webId) {
+        throw new Error(t('loginRequired'))
+      }
+
+      const authorName = await fetchWebIdDisplayName(info.webId)
+      const newEntry = {
+        ...entry,
+        id: entry.id || Date.now(),
+        date: entry.date || new Date().toISOString(),
+        author: entry.author || info.webId,
+        authorName: entry.authorName || authorName
+      }
+
+      const entries = [...state.carnetEntries, newEntry]
+      const result = await syncSharedCarnet(commit, entries)
+      if (!result.success) throw result.error
+      commit('SET_CARNET_ENTRIES', entries)
+      return newEntry
+    },
+    async removeCarnetEntry ({ commit, state }, entryId) {
+      const entries = state.carnetEntries.filter(
+        (entry) => entry.id !== entryId
+      )
+      const result = await syncSharedCarnet(commit, entries)
+      if (!result.success) throw result.error
+      commit('SET_CARNET_ENTRIES', entries)
+      return entries
+    },
+    async reindexSharedCarnet ({ commit, state }) {
+      const result = await syncSharedCarnet(commit, state.carnetEntries)
+      if (!result.success || result.indexed === false) {
+        throw result.error || new Error(t('carnetIndexFailed', { error: '' }))
+      }
+      return result
+    },
     async loadDiscovery ({ commit, state }, { force = false } = {}) {
       if (!force && state.discoveryLoadedAt) {
         const age = Date.now() - Date.parse(state.discoveryLoadedAt)
@@ -356,6 +515,17 @@ export default createStore({
     sharedNeedsUrl: (state) => state.sharedNeedsUrl,
     sharedNeedsSync: (state) => state.sharedNeedsSync,
     shareError: (state) => state.shareError,
+    carnetEntries: (state) => state.carnetEntries,
+    sharedCarnetUrl: (state) => state.sharedCarnetUrl,
+    carnetSync: (state) => state.carnetSync,
+    carnetError: (state) => state.carnetError,
+    carnetLoading: (state) => state.carnetLoading,
+    carnetView: (state) => buildCarnetView({
+      needs: state.needs,
+      ownSkills: state.ownSkills,
+      friends: state.friends,
+      entries: state.carnetEntries
+    }),
     friends: (state) => state.friends,
     friendNeeds: (state) => state.friendNeeds,
     friendResources: (state) => state.friendResources,

@@ -14,7 +14,8 @@ export const ACTION_ROUTES = Object.freeze({
   [ACTION_IDS.FIND_PERSON]: '/discover',
   [ACTION_IDS.LEARN_FROM]: '/discover',
   [ACTION_IDS.EXPLORE_TOPIC]: '/search',
-  [ACTION_IDS.BRAINSTORM]: '/chat'
+  [ACTION_IDS.BRAINSTORM]: '/chat',
+  [ACTION_IDS.REVEAL]: '/carnet'
 })
 
 /** @returns {string} Route d'un verbe, ou la route de repli. */

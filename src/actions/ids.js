@@ -12,7 +12,8 @@ export const ACTION_IDS = Object.freeze({
   FIND_PERSON: 'findPerson',
   LEARN_FROM: 'learnFrom',
   EXPLORE_TOPIC: 'exploreTopic',
-  BRAINSTORM: 'brainstorm'
+  BRAINSTORM: 'brainstorm',
+  REVEAL: 'reveal'
 })
 
 export default ACTION_IDS

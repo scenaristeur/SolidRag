@@ -36,7 +36,7 @@ test.describe('Interface anglaise', () => {
   test('affiche la page d\'accueil en anglais', async ({ page }) => {
     await switchToEnglish(page)
 
-    await expect(page.getByRole('heading', { level: 2, name: 'Welcome to Solid-Albert Bridge' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /What would you like to see exist/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: '✨ Publish on Solid' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🔍 Semantic Search' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🗣️ Your Needs' })).toBeVisible()
@@ -153,7 +153,7 @@ test.describe('Interface espagnole', () => {
   test('affiche la page d’accueil en espagnol', async ({ page }) => {
     await switchToSpanish(page)
 
-    await expect(page.getByRole('heading', { level: 2, name: 'Bienvenido a Solid-Albert Bridge' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /Qué te gustaría ver existir/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: '✨ Publicar en Solid' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🔍 Búsqueda semántica' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🗣️ Tus necesidades' })).toBeVisible()
@@ -204,7 +204,7 @@ test.describe('Interface allemande', () => {
   test('affiche la page d’accueil en allemand', async ({ page }) => {
     await switchToGerman(page)
 
-    await expect(page.getByRole('heading', { level: 2, name: 'Willkommen bei Solid-Albert Bridge' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /Was möchtest du in deiner Welt entstehen sehen/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: '✨ In Solid veröffentlichen' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🔍 Semantische Suche' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '🗣️ Ihre Bedürfnisse' })).toBeVisible()

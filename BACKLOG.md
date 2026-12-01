@@ -36,7 +36,7 @@ applications séparées.
 ### Phase 4 — Interfaces
 - [x] Barre d’actions contextuelle sur les ressources (visualiseur du recherche).
 - [x] Palette de commandes « Que veux-tu faire ? » avec filtrage et navigation par verbe.
-- [x] Encart « Que veux-tu faire ? » sur la page d’accueil, avec les sept verbes
+- [x] Encart « Que veux-tu faire ? » sur la page d’accueil, avec les huit verbes
   et leurs descriptions, partageant la même source de présentation que la palette.
 - [x] Bouton d’en-tête avec libellé visible (cœur du système, accessible partout).
 - [x] Exécution des verbes depuis l’UI : publication (Pod), réflexion et brainstorm (chat), trouver/apprendre (découverte).
@@ -44,10 +44,45 @@ applications séparées.
 - [x] Piège de focus et restitution du focus dans la palette de commandes.
 - [x] Tests E2E des parcours par verbe, de l’accueil, du focus et du libellé d’en-tête.
 
-### Phase 5 — Conditionnel
+### Phase 5 — Valeurs non marchandes (« Autre Monde »)
+- [x] **Lot 1 — Question d’entrée** : l’accueil pose « Qu’aimerais-tu voir
+  exister ? » et reformule les verbes en langage de possibles, en FR/EN/ES/DE.
+- [x] **Lot 2 — Carnet des possibles** : vue agrégée des envies/besoins, des
+  capacités, des réalisations et des disponibilités, à partir de `needs.md`,
+  des compétences du profil et des documents publiés. Le fichier
+  `public/carnet.md` ne recueille que les possibles sans autre foyer.
+- [x] **Lot 3 — Réalisation/expérience** : type de document dédié
+  (question d’entrée, lieu, ressources, ce qui s’est passé, ce qui a été appris)
+  publié sur le Pod et ajouté au carnet, avec carte sur l’accueil.
+- [x] **Lot 4 — Verbe `reveal`** : composition de `exploreTopic`, `findPerson`
+  et du carnet pour révéler les possibles autour d’un sujet, route `/carnet`,
+  utilisable même sans Albert.
+- [x] Garde-fous : aucun points/karma/score de contribution/registre ; les
+  signatures prouvent l’auteur, pas le mérite ; aucun `matchScore` exposé comme
+  valeur d’une personne ; carnet lisible et exportable en Markdown simple.
+- [x] Tests unitaires (`reveal`, `carnet`, `document`, registre, routes,
+  présentation) et E2E (carnet, accueil, palette, i18n FR/EN/ES/DE).
+
+### Phase 6 — Conditionnel
 - [ ] Réévaluer une séparation physique seulement si un besoin concret apparaît.
 
 ## Terminé récemment
+
+### Carnet des possibles et valeurs non marchandes
+- [x] Accueil reformulé en question d’entrée (« Qu’aimerais-tu voir exister ? »)
+      avec un vocabulaire de possibles en FR/EN/ES/DE.
+- [x] Vue `/carnet` agrégeant envies/besoins, capacités, réalisations et
+      disponibilités depuis les sources existantes du Pod.
+- [x] `public/carnet.md` pour les possibles sans autre foyer, lisible comme du
+      Markdown simple et mappé vers `shared-carnet.md` dans Albert.
+- [x] Type de document « Réalisation » (question, lieu, ressources, déroulé,
+      apprentissages) et carte dédiée sur l’accueil.
+- [x] Verbe `reveal` (icône 🌱, route `/carnet`) composant exploration,
+      personnes et carnet, sans dépendance obligatoire à Albert.
+- [x] Aucun points, karma, score de contribution ni registre de mérite ; les
+      signatures prouvent l’auteur, jamais sa valeur.
+- [x] Tests unitaires et E2E du carnet, de la révélation, des réalisations et
+      des libellés d’accueil dans les quatre langues.
 
 ### Internationalisation FR/EN/ES/DE
 - [x] `vue-i18n`, messages centralisés, sélecteur de langue persistant.
@@ -293,12 +328,15 @@ Nécessite un service serveur avec consentement et stockage d'adresses email.
    ressources et brancher les verbes directement dans ces vues.
 2. **Canaux Solid Notifications** — ajouter des implémentations de canaux
    (WebSocket/SSE) au-delà de la découverte, de l’abonnement et du polling.
-3. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
-4. **Séparation physique** — uniquement si un besoin concret apparaît (voir
-   phase 5 de la roadmap).
+3. **Carnet partagé** — relire les carnets publics des amis pour révéler des
+   possibles à plusieurs, sans jamais agréger des personnes en classement.
+4. **Autres langues** — uniquement si un besoin utilisateur est confirmé.
+5. **Séparation physique** — uniquement si un besoin concret apparaît (voir
+   phase 6 de la roadmap).
 
 Le P1 (matching, historique et réindexation planifiée), la modération légère,
-le multi-Pod du P2, l'espagnol, l'allemand, le mode hors ligne opt-in et la
-signature LD sont terminés et couverts par des tests unitaires et E2E. La
-nouvelle orientation n’est pas une séparation en applis, mais une couche
-d’actions composables au-dessus des mêmes données du Pod.
+le multi-Pod du P2, l'espagnol, l'allemand, le mode hors ligne opt-in, la
+signature LD et les valeurs non marchandes (carnet, réalisations, verbe
+`reveal`) sont terminés et couverts par des tests unitaires et E2E. La nouvelle
+orientation n’est pas une séparation en applis, mais une couche d’actions
+composables au-dessus des mêmes données du Pod.

@@ -41,6 +41,7 @@ export function toFileName (title = '') {
  * @param {string|null} [params.parentUri] Parent d'un éventuel fork.
  * @param {string[]} [params.forkUris] Forks descendants.
  * @param {object|null} [params.proof] Preuve ES256 à insérer dans le frontmatter.
+ * @param {string} [params.type] Type du document (défaut : « Document »).
  * @param {boolean} [params.reindex] Indexer dans Albert (défaut : true).
  * @param {object} [params.dependencies] Dépendances injectées pour les tests.
  * @returns {Promise<{id: string, url: string, fileName: string, uri: string, markdown: string, indexed: boolean, indexError?: string}>}
@@ -56,6 +57,7 @@ export async function publishResource ({
   parentUri = null,
   forkUris = [],
   proof = null,
+  type = 'Document',
   reindex = true,
   dependencies = {}
 }) {
@@ -82,7 +84,8 @@ export async function publishResource ({
     date,
     parentUri,
     forkUris,
-    proof
+    proof,
+    type
   })
 
   const url = await writeFile(
@@ -112,7 +115,8 @@ export async function publishResource ({
         author,
         date,
         parentUri,
-        forkUris
+        forkUris,
+        type: type === 'Document' ? '' : type
       }),
       replace: true
     })

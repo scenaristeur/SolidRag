@@ -5,17 +5,18 @@ test.describe('Navigation et page d\'accueil', () => {
     await page.goto('/')
 
     await expect(page).toHaveTitle(/Solid-Albert Bridge/)
-    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /aimerais-tu voir exister/ })).toBeVisible()
 
     // La section des fonctionnalités est présente
     await expect(page.getByRole('heading', { name: /Publier sur Solid/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Recherche Sémantique/ })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Vos Besoins/ })).toBeVisible()
 
-    // Les trois boutons d'appel à l'action sont présents
+    // Les appels à l'action sont présents
     await expect(page.getByRole('link', { name: 'Accéder à mon Pod' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Commencer le chat RAG' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Mes besoins', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Documenter une expérience' })).toBeVisible()
   })
 
   test('permet de naviguer vers les différentes vues via la barre de navigation', async ({ page }) => {
@@ -27,6 +28,7 @@ test.describe('Navigation et page d\'accueil', () => {
     await expect(nav.getByRole('link', { name: 'Chat RAG' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Mes Besoins' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Découverte' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Carnet', exact: true })).toBeVisible()
 
     // Vers la vue Pod
     await nav.getByRole('link', { name: 'Mon Pod' }).click()
@@ -42,7 +44,7 @@ test.describe('Navigation et page d\'accueil', () => {
 
     // Retour à l'accueil
     await nav.getByRole('link', { name: 'Accueil' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /aimerais-tu voir exister/ })).toBeVisible()
   })
 
   test('affiche un pied de page avec la mention de l\'application', async ({ page }) => {
@@ -69,11 +71,11 @@ test.describe('Navigation et page d\'accueil', () => {
   test('bascule l\'interface en anglais et mémorise le choix', async ({ page }) => {
     await page.goto('/')
 
-    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /aimerais-tu voir exister/ })).toBeVisible()
 
     await page.getByLabel('Langue').selectOption('en')
 
-    await expect(page.getByRole('heading', { level: 2, name: /Welcome to Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /What would you like to see exist/ })).toBeVisible()
     const nav = page.locator('header nav')
     await expect(nav.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'My Pod', exact: true })).toBeVisible()
@@ -86,11 +88,11 @@ test.describe('Navigation et page d\'accueil', () => {
 
     // Le choix est conservé après rechargement
     await page.reload()
-    await expect(page.getByRole('heading', { level: 2, name: /Welcome to Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /What would you like to see exist/ })).toBeVisible()
 
     // Retour au français pour les autres tests / usages
     await page.getByLabel('Language').selectOption('fr')
-    await expect(page.getByRole('heading', { level: 2, name: /Bienvenue sur Solid-Albert Bridge/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: /aimerais-tu voir exister/ })).toBeVisible()
     await expect(page.locator('link[rel="manifest"]'))
       .toHaveAttribute('href', '/manifest.fr.webmanifest')
   })

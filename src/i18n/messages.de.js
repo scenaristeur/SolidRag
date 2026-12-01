@@ -19,6 +19,7 @@ export const de = {
       coherence: 'Kohärenz',
       search: 'Suche',
       discover: 'Entdecken',
+      carnet: 'Notizbuch',
       unread: '{count} ungelesene Nachricht(en)',
       label: 'Hauptnavigation'
     },
@@ -91,11 +92,14 @@ export const de = {
     signatureLocalKeyMissing: 'Der private Schlüssel für Ihr Profil ist auf diesem Gerät nicht verfügbar: {error}',
     signatureSenderRequired: 'Zum Signieren der Nachricht ist die WebID des Absenders erforderlich: {error}',
     signatureFailed: 'Die Nachricht konnte nicht signiert werden: {error}',
-    signatureInvalidKey: 'Ungültiger öffentlicher Schlüssel.'
+    signatureInvalidKey: 'Ungültiger öffentlicher Schlüssel.',
+    carnetPublishFailed: 'Notizbuch konnte nicht veröffentlicht werden: {error}',
+    carnetIndexFailed: 'Albert-Indexierung des Notizbuchs fehlgeschlagen: {error}'
   },
   home: {
-    title: 'Willkommen bei Solid-Albert Bridge',
-    intro: 'Diese Anwendung kombiniert Solid Protocol und Albert RAG, damit Sie Ihre Dokumente in dezentralen Pods veröffentlichen und per semantischer Suche abfragen können.',
+    kicker: 'Solid-Albert Bridge',
+    title: 'Was möchtest du in deiner Welt entstehen sehen, wenn Geld kein Hindernis wäre?',
+    intro: 'Latentes Potenzial sichtbar machen und mobilisieren: was du hast, was du weißt, was du willst und was du bereits möglich gemacht hast. Hier wird kein Beitrag gezählt: der Pod bewahrt die Erinnerung, Albert hilft nur, sie wiederzufinden.',
     features: {
       publishTitle: '✨ In Solid veröffentlichen',
       publishText: 'Speichern Sie Ihre Dokumente in dezentralen persönlichen Pods',
@@ -107,8 +111,76 @@ export const de = {
     cta: {
       pod: 'Meinen Pod öffnen',
       chat: 'RAG-Chat starten',
-      needs: 'Meine Bedürfnisse'
+      needs: 'Meine Bedürfnisse',
+      experience: 'Erfahrung dokumentieren'
     }
+  },
+  carnet: {
+    kicker: 'Das Notizbuch der Möglichkeiten',
+    title: 'Was möglich ist, ist schon da',
+    intro: 'Ein lebendiges Gedächtnis dessen, was du hast, weißt, willst und bereits möglich gemacht hast. Es versammelt Quellen, die bei ihren Eigentümern bleiben; es schafft keine Rangliste und kein Schuldenregister.',
+    guardrail: 'Signaturen beweisen die Urheberschaft, niemals Verdienst. Übereinstimmungen helfen beim Kennenlernen; sie bewerten keine Menschen.',
+    loginNotice: 'Melde dich bei deinem Pod an, um eine Möglichkeit hinzuzufügen und eine Erfahrung zu dokumentieren.',
+    login: 'Anmelden',
+    reveal: {
+      title: 'Möglichkeiten sichtbar machen',
+      intro: 'Ein Thema und das, was schon existiert: Ressourcen, Personen und Notizbucheinträge.',
+      topic: 'Thema sichtbar machen',
+      placeholder: 'Beispiel: eine Mediathek, die ihre Sammlungen teilt',
+      submit: 'Sichtbar machen',
+      submitting: 'Wird sichtbar gemacht…',
+      results: 'Möglichkeiten rund um „{topic}“',
+      empty: 'Zu diesem Thema ist noch nichts sichtbar. Erkunde, veröffentliche oder füge eine Möglichkeit hinzu.',
+      resources: 'Ressourcen',
+      people: 'Personen',
+      possibilities: 'Notizbuch',
+      error: 'Dieses Thema konnte nicht sichtbar gemacht werden: {error}'
+    },
+    add: {
+      title: 'Eine Möglichkeit hinzufügen',
+      intro: 'Ein Wunsch, eine Fähigkeit, eine Realisierung oder eine Verfügbarkeit. Alles bleibt in public/carnet.md lesbar.',
+      kind: 'Art der Möglichkeit',
+      kindEnvie: 'Wunsch / Bedürfnis',
+      kindCapacite: 'Fähigkeit',
+      kindRealisation: 'Realisierung',
+      kindDisponibilite: 'Verfügbarkeit',
+      text: 'Beschreibe die Möglichkeit',
+      placeholder: 'Beispiel: eine Fahrradreparatur-Werkstatt anbieten',
+      availability: 'Verfügbarkeit (optional)',
+      availabilityPlaceholder: 'Beispiel: samstagnachmittags',
+      submit: 'Zum Notizbuch hinzufügen',
+      saving: 'Wird hinzugefügt…',
+      success: 'Möglichkeit zum Notizbuch hinzugefügt.',
+      error: 'Das Notizbuch konnte nicht aktualisiert werden: {error}'
+    },
+    experience: {
+      title: 'Eine Erfahrung dokumentieren',
+      intro: 'Eine Realisierung erzählt sich durch das, was sie ermöglicht hat, nicht durch einen Beitragsbericht.',
+      question: 'Einstiegsfrage',
+      place: 'Ort',
+      resources: 'Mobilisierte Ressourcen',
+      happened: 'Was geschehen ist',
+      learned: 'Was wir gelernt haben',
+      submit: 'Realisierung veröffentlichen',
+      success: 'Realisierung in deinem Pod veröffentlicht und zum Notizbuch hinzugefügt.',
+      open: 'Realisierung öffnen',
+      error: 'Die Realisierung konnte nicht veröffentlicht werden: {error}'
+    },
+    sections: {
+      desires: 'Wünsche und Bedürfnisse',
+      capacities: 'Fähigkeiten',
+      realisations: 'Realisierungen',
+      availabilities: 'Verfügbarkeiten'
+    },
+    empty: {
+      desires: 'Noch kein Wunsch geteilt.',
+      capacities: 'Noch keine Fähigkeit angegeben.',
+      realisations: 'Noch keine Realisierung dokumentiert.',
+      availabilities: 'Noch keine Verfügbarkeit angegeben.'
+    },
+    by: 'von',
+    availability: 'Verfügbarkeit',
+    source: 'Quelle'
   },
   pod: {
     title: 'Verwaltung meines Solid-Pods',
@@ -769,16 +841,18 @@ export const de = {
       learnFrom: 'Von {name} lernen',
       learnFromGeneric: 'Von jemandem lernen',
       exploreTopic: 'Thema erkunden',
-      brainstorm: 'Ideen entwickeln'
+      brainstorm: 'Ideen entwickeln',
+      reveal: 'Möglichkeiten sichtbar machen'
     },
     descriptions: {
       publish: 'Eine Ressource in Ihrem Pod veröffentlichen und in Albert indexieren.',
-      reflect: 'Über eine Ressource oder ein Thema nachdenken.',
-      discuss: 'Diese Ressource mit ihrer Autorin oder ihrem Autor diskutieren.',
-      findPerson: 'Anhand eines Themas oder von Kompetenzen eine Person finden.',
+      reflect: 'Sich Zeit nehmen, über das Wesentliche nachzudenken, ohne es zu indexieren.',
+      discuss: 'Mit der Autorin oder dem Autor dieser Ressource in Beziehung treten.',
+      findPerson: 'Eine Fähigkeit finden, kein Profil: wer was kann.',
       learnFrom: 'Von jemandem lernen, der Informationen dazu geteilt hat.',
-      exploreTopic: 'Ein Thema in Ihren Dokumenten und denen Ihrer Freunde erkunden.',
-      brainstorm: 'Mit interessierten Personen Ideen entwickeln.'
+      exploreTopic: 'Sehen, was in Ihren Dokumenten und denen Ihrer Freunde schon existiert.',
+      brainstorm: 'Menschen zusammenbringen, die sich für dasselbe Thema interessieren.',
+      reveal: 'Ressourcen, Personen und Wünsche sichtbar machen, die bereits auf ein Thema antworten können.'
     },
     context: {
       resource: 'Ressource',

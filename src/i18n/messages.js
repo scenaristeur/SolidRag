@@ -24,6 +24,7 @@ export const messages = {
         coherence: 'Cohérence',
         search: 'Recherche',
         discover: 'Découverte',
+        carnet: 'Carnet',
         unread: '{count} message(s) non lu(s)',
         label: 'Navigation principale'
       },
@@ -96,11 +97,14 @@ export const messages = {
       signatureLocalKeyMissing: 'La clé privée de votre profil est indisponible sur cet appareil : {error}',
       signatureSenderRequired: 'Un WebID expéditeur est requis pour signer le message : {error}',
       signatureFailed: 'Signature du message impossible : {error}',
-      signatureInvalidKey: 'Clé publique invalide.'
+      signatureInvalidKey: 'Clé publique invalide.',
+      carnetPublishFailed: 'Publication du carnet impossible : {error}',
+      carnetIndexFailed: 'Indexation Albert du carnet impossible : {error}'
     },
     home: {
-      title: 'Bienvenue sur Solid-Albert Bridge',
-      intro: 'Cette application combine les technologies Solid Protocol et Albert RAG pour vous permettre de publier vos documents sur des Pods décentralisés et de les interroger via une recherche sémantique.',
+      kicker: 'Solid-Albert Bridge',
+      title: 'Qu’aimerais-tu voir exister dans ton monde, si l’argent n’était pas un obstacle ?',
+      intro: 'Révéler et mobiliser le potentiel latent : ce que tu as, ce que tu sais, ce que tu veux et ce que tu as déjà rendu possible. Ici, aucune contribution n’est comptée : le Pod garde la mémoire, Albert aide seulement à la retrouver.',
       features: {
         publishTitle: '✨ Publier sur Solid',
         publishText: 'Stockez vos documents dans des Pods personnels décentralisés',
@@ -112,8 +116,76 @@ export const messages = {
       cta: {
         pod: 'Accéder à mon Pod',
         chat: 'Commencer le chat RAG',
-        needs: 'Mes besoins'
+        needs: 'Mes besoins',
+        experience: 'Documenter une expérience'
       }
+    },
+    carnet: {
+      kicker: 'Le carnet des possibles',
+      title: 'Ce qui est possible, déjà là',
+      intro: 'Une mémoire vivante de ce que tu as, sais, veux et as réalisé. Le carnet agrège des sources qui restent chez leurs détenteurs ; il ne crée ni classement ni registre de dettes.',
+      guardrail: 'Les signatures prouvent l’auteur, jamais le mérite. Les correspondances aident à se rencontrer ; elles ne notent pas les personnes.',
+      loginNotice: 'Connectez-vous à votre Pod pour ajouter un possible et documenter une expérience.',
+      login: 'Se connecter',
+      reveal: {
+        title: 'Révéler les possibles',
+        intro: 'Un sujet, et ce qui existe déjà : ressources, personnes et entrées du carnet.',
+        topic: 'Sujet à révéler',
+        placeholder: 'Exemple : une médiathèque qui partage ses collections',
+        submit: 'Révéler',
+        submitting: 'Révélation…',
+        results: 'Possibles autour de « {topic} »',
+        empty: 'Rien de visible pour ce sujet. Explorez, publiez ou ajoutez un possible.',
+        resources: 'Ressources',
+        people: 'Personnes',
+        possibilities: 'Carnet',
+        error: 'Impossible de révéler ce sujet : {error}'
+      },
+      add: {
+        title: 'Ajouter un possible',
+        intro: 'Une envie, une capacité, une réalisation ou une disponibilité. Tout reste lisible dans public/carnet.md.',
+        kind: 'Genre de possible',
+        kindEnvie: 'Envie / besoin',
+        kindCapacite: 'Capacité',
+        kindRealisation: 'Réalisation',
+        kindDisponibilite: 'Disponibilité',
+        text: 'Décrivez le possible',
+        placeholder: 'Exemple : proposer un atelier de réparation de vélos',
+        availability: 'Disponibilité (facultatif)',
+        availabilityPlaceholder: 'Exemple : les samedis après-midi',
+        submit: 'Ajouter au carnet',
+        saving: 'Ajout…',
+        success: 'Possible ajouté au carnet.',
+        error: 'Impossible de mettre à jour le carnet : {error}'
+      },
+      experience: {
+        title: 'Documenter une expérience',
+        intro: 'Une réalisation se raconte par ce qu’elle a rendu possible, pas par un bilan de contribution.',
+        question: 'Question d’entrée',
+        place: 'Lieu',
+        resources: 'Ressources mobilisées',
+        happened: 'Ce qui s’est passé',
+        learned: 'Ce qu’on a appris',
+        submit: 'Publier la réalisation',
+        success: 'Réalisation publiée sur votre Pod et ajoutée au carnet.',
+        open: 'Ouvrir la réalisation',
+        error: 'Impossible de publier la réalisation : {error}'
+      },
+      sections: {
+        desires: 'Envies et besoins',
+        capacities: 'Capacités',
+        realisations: 'Réalisations',
+        availabilities: 'Disponibilités'
+      },
+      empty: {
+        desires: 'Aucune envie partagée pour le moment.',
+        capacities: 'Aucune capacité déclarée pour le moment.',
+        realisations: 'Aucune réalisation documentée pour le moment.',
+        availabilities: 'Aucune disponibilité indiquée pour le moment.'
+      },
+      by: 'par',
+      availability: 'Disponibilité',
+      source: 'Source'
     },
     pod: {
       title: 'Gestion de mon Pod Solid',
@@ -774,16 +846,18 @@ export const messages = {
         learnFrom: 'Apprendre auprès de {name}',
         learnFromGeneric: 'Apprendre auprès de quelqu’un',
         exploreTopic: 'Explorer le sujet',
-        brainstorm: 'Brainstormer'
+        brainstorm: 'Brainstormer',
+        reveal: 'Révéler les possibles'
       },
       descriptions: {
         publish: 'Publier une ressource sur votre Pod et l’indexer dans Albert.',
-        reflect: 'Réfléchir à partir d’une ressource ou d’un sujet.',
-        discuss: 'Discuter avec l’auteur de cette ressource.',
-        findPerson: 'Trouver une personne à partir d’un sujet ou de compétences.',
+        reflect: 'Prendre le temps de penser ce qui compte, sans l’indexer.',
+        discuss: 'Entrer en relation avec l’auteur de cette ressource.',
+        findPerson: 'Trouver une capacité, pas un profil : qui sait faire quoi.',
         learnFrom: 'Apprendre auprès de quelqu’un qui a partagé une information.',
-        exploreTopic: 'Explorer un sujet dans vos documents et ceux de vos amis.',
-        brainstorm: 'Brainstormer avec les personnes intéressées par le sujet.'
+        exploreTopic: 'Voir ce qui existe déjà dans vos documents et ceux de vos amis.',
+        brainstorm: 'Faire se rencontrer des personnes intéressées par un même sujet.',
+        reveal: 'Faire apparaître les ressources, les personnes et les envies qui peuvent déjà répondre à un sujet.'
       },
       context: {
         resource: 'Ressource',
@@ -816,6 +890,7 @@ export const messages = {
         coherence: 'Coherence',
         search: 'Search',
         discover: 'Discover',
+        carnet: 'Carnet',
         unread: '{count} unread message(s)',
         label: 'Main navigation'
       },
@@ -888,11 +963,14 @@ export const messages = {
       signatureLocalKeyMissing: 'The private key for your profile is unavailable on this device: {error}',
       signatureSenderRequired: 'A sender WebID is required to sign the message: {error}',
       signatureFailed: 'Could not sign the message: {error}',
-      signatureInvalidKey: 'Invalid public key.'
+      signatureInvalidKey: 'Invalid public key.',
+      carnetPublishFailed: 'Carnet publication failed: {error}',
+      carnetIndexFailed: 'Albert carnet indexing failed: {error}'
     },
     home: {
-      title: 'Welcome to Solid-Albert Bridge',
-      intro: 'This application combines Solid Protocol and Albert RAG so you can publish documents on decentralized Pods and search them semantically.',
+      kicker: 'Solid-Albert Bridge',
+      title: 'What would you like to see exist in your world, if money were not an obstacle?',
+      intro: 'Reveal and mobilise latent potential: what you have, what you know, what you want and what you have already made possible. No contribution is ever counted here: the Pod keeps the memory, Albert only helps to find it.',
       features: {
         publishTitle: '✨ Publish on Solid',
         publishText: 'Store your documents in decentralized personal Pods',
@@ -904,8 +982,76 @@ export const messages = {
       cta: {
         pod: 'Open my Pod',
         chat: 'Start the RAG chat',
-        needs: 'My needs'
+        needs: 'My needs',
+        experience: 'Document an experience'
       }
+    },
+    carnet: {
+      kicker: 'The notebook of possibilities',
+      title: 'What is possible, already here',
+      intro: 'A living memory of what you have, know, want and have already made possible. It gathers sources that stay with their owners; it creates no ranking and no ledger of debts.',
+      guardrail: 'Signatures prove authorship, never merit. Matches help people meet; they do not rate people.',
+      loginNotice: 'Sign in to your Pod to add a possibility and document an experience.',
+      login: 'Sign in',
+      reveal: {
+        title: 'Reveal the possible',
+        intro: 'One topic, and what already exists: resources, people and notebook entries.',
+        topic: 'Topic to reveal',
+        placeholder: 'Example: a library sharing its collections',
+        submit: 'Reveal',
+        submitting: 'Revealing…',
+        results: 'Possibilities around “{topic}”',
+        empty: 'Nothing visible for this topic yet. Explore, publish or add a possibility.',
+        resources: 'Resources',
+        people: 'People',
+        possibilities: 'Notebook',
+        error: 'Unable to reveal this topic: {error}'
+      },
+      add: {
+        title: 'Add a possibility',
+        intro: 'A desire, a capacity, a realisation or an availability. Everything stays readable in public/carnet.md.',
+        kind: 'Kind of possibility',
+        kindEnvie: 'Desire / need',
+        kindCapacite: 'Capacity',
+        kindRealisation: 'Realisation',
+        kindDisponibilite: 'Availability',
+        text: 'Describe the possibility',
+        placeholder: 'Example: offer a bicycle repair workshop',
+        availability: 'Availability (optional)',
+        availabilityPlaceholder: 'Example: Saturday afternoons',
+        submit: 'Add to the notebook',
+        saving: 'Adding…',
+        success: 'Possibility added to the notebook.',
+        error: 'Unable to update the notebook: {error}'
+      },
+      experience: {
+        title: 'Document an experience',
+        intro: 'A realisation is told through what it made possible, not through a contribution report.',
+        question: 'Entry question',
+        place: 'Place',
+        resources: 'Resources mobilised',
+        happened: 'What happened',
+        learned: 'What we learned',
+        submit: 'Publish the realisation',
+        success: 'Realisation published on your Pod and added to the notebook.',
+        open: 'Open the realisation',
+        error: 'Unable to publish the realisation: {error}'
+      },
+      sections: {
+        desires: 'Desires and needs',
+        capacities: 'Capacities',
+        realisations: 'Realisations',
+        availabilities: 'Availabilities'
+      },
+      empty: {
+        desires: 'No desire shared yet.',
+        capacities: 'No capacity declared yet.',
+        realisations: 'No realisation documented yet.',
+        availabilities: 'No availability given yet.'
+      },
+      by: 'by',
+      availability: 'Availability',
+      source: 'Source'
     },
     pod: {
       title: 'Manage my Solid Pod',
@@ -1566,16 +1712,18 @@ export const messages = {
         learnFrom: 'Learn from {name}',
         learnFromGeneric: 'Learn from someone',
         exploreTopic: 'Explore the topic',
-        brainstorm: 'Brainstorm'
+        brainstorm: 'Brainstorm',
+        reveal: 'Reveal the possible'
       },
       descriptions: {
         publish: 'Publish a resource on your Pod and index it in Albert.',
-        reflect: 'Reflect from a resource or a topic.',
-        discuss: 'Discuss this resource with its author.',
-        findPerson: 'Find someone from a topic or skills.',
+        reflect: 'Take time to think about what matters, without indexing it.',
+        discuss: 'Enter into relation with the author of this resource.',
+        findPerson: 'Find a capacity, not a profile: who knows how to do what.',
         learnFrom: 'Learn from someone who shared information about it.',
-        exploreTopic: 'Explore a topic in your documents and your friends’ documents.',
-        brainstorm: 'Brainstorm with people interested in the topic.'
+        exploreTopic: 'See what already exists in your documents and your friends’ documents.',
+        brainstorm: 'Bring together people interested in the same topic.',
+        reveal: 'Bring out the resources, people and desires that can already answer a topic.'
       },
       context: {
         resource: 'Resource',

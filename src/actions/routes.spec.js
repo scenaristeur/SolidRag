@@ -7,7 +7,7 @@ import { ACTION_ROUTES, actionLabelKey, actionRoute } from './routes'
 describe('routes des actions', () => {
   it('associe chaque verbe implanté à une vue existante', () => {
     for (const id of IMPLEMENTED_ACTION_IDS) {
-      expect(actionRoute(id)).toMatch(/^\/(pod|inbox|discover|search|chat)$/)
+      expect(actionRoute(id)).toMatch(/^\/(pod|inbox|discover|search|chat|carnet)$/)
     }
     expect(Object.keys(ACTION_ROUTES)).toHaveLength(Object.keys(ACTION_IDS).length)
   })

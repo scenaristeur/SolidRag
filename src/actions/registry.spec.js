@@ -50,8 +50,11 @@ describe('registre des actions', () => {
       'publish',
       'reflect',
       'exploreTopic',
-      'findPerson'
+      'findPerson',
+      'reveal'
     ]))
+    expect(availableActionIds({ type: 'resource' })).not.toContain('reveal')
+    expect(availableActionIds({ type: 'person' })).not.toContain('reveal')
     expect(availableActionIds({ type: 'topic' })).not.toContain('brainstorm')
     expect(availableActionIds({
       type: 'topic',

@@ -9,8 +9,10 @@ export const MAX_RESOURCES_PER_FRIEND = 100
 export const MAX_PUBLIC_DEPTH = 3
 
 const NEEDS_FILENAME = 'needs.md'
+const CARNET_FILENAME = 'carnet.md'
 const IGNORED_PUBLIC_FILES = new Set([
   NEEDS_FILENAME,
+  CARNET_FILENAME,
   'needs.json'
 ])
 

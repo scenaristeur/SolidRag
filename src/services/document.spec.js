@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   DOCUMENT_CONTEXT,
+  buildCarnetCollectionMarkdown,
   buildDocumentMarkdown,
   buildDocumentMetadata,
+  buildExperienceBody,
   buildNeedCollectionMarkdown,
+  parseCarnetCollectionMarkdown,
   parseDocumentMarkdown,
   parseNeedCollectionMarkdown
 } from './document'
@@ -167,6 +170,87 @@ describe('documents Markdown + YAML-LD', () => {
       id: 2,
       text: 'trouver un développeur JavaScript',
       authorName: 'Spoggy'
+    })
+  })
+
+  it('accepte un type de document explicite', () => {
+    const markdown = buildDocumentMarkdown({
+      ...documentParams,
+      type: 'Realisation'
+    })
+    const { frontmatter } = parseDocumentMarkdown(markdown)
+
+    expect(frontmatter.type).toBe('Realisation')
+    expect(buildDocumentMetadata({ ...documentParams, type: 'Realisation' }))
+      .toMatchObject({ type: 'Realisation' })
+  })
+
+  it('construit le corps d’une réalisation sans score de contribution', () => {
+    const body = buildExperienceBody({
+      question: 'Une médiathèque ouverte ?',
+      place: 'Lyon',
+      resources: 'Une salle, des bénévoles',
+      happened: 'Trois ateliers ont eu lieu.',
+      learned: 'Les gens viennent surtout pour échanger.'
+    })
+
+    expect(body).toContain('## Question d’entrée')
+    expect(body).toContain('Une médiathèque ouverte ?')
+    expect(body).toContain('## Ce qui s’est passé')
+    expect(body).toContain('Trois ateliers ont eu lieu.')
+    expect(body.toLowerCase()).not.toContain('score')
+    expect(body.toLowerCase()).not.toContain('contribution')
+  })
+
+  it('sérialise et relit le carnet des possibles', () => {
+    const markdown = buildCarnetCollectionMarkdown({
+      uri: 'https://pod.example/public/carnet.md',
+      date: '2026-11-30T00:00:00.000Z',
+      entries: [
+        {
+          id: 1,
+          kind: 'envie',
+          text: 'ouvrir un atelier de réparation de vélos',
+          author: 'https://pod.example/profile/card#me',
+          authorName: 'Alice',
+          date: '2026-11-30T00:00:00.000Z',
+          availability: 'les samedis'
+        },
+        {
+          id: 2,
+          kind: 'realisation',
+          title: 'Fresque partagée',
+          text: 'Une fresque peinte par le quartier',
+          author: 'https://pod.example/profile/card#me',
+          authorName: 'Alice',
+          url: 'https://pod.example/public/experiences/fresque.md'
+        }
+      ]
+    })
+
+    const { frontmatter } = parseDocumentMarkdown(markdown)
+    const entries = parseCarnetCollectionMarkdown(markdown)
+
+    expect(frontmatter).toMatchObject({
+      type: 'CarnetCollection',
+      name: 'Carnet des possibles',
+      count: 2
+    })
+    expect(entries).toHaveLength(2)
+    expect(entries[0]).toMatchObject({
+      id: 1,
+      kind: 'envie',
+      text: 'ouvrir un atelier de réparation de vélos',
+      author: 'https://pod.example/profile/card#me',
+      authorName: 'Alice',
+      availability: 'les samedis',
+      shared: true
+    })
+    expect(entries[1]).toMatchObject({
+      id: 2,
+      kind: 'realisation',
+      title: 'Fresque partagée',
+      url: 'https://pod.example/public/experiences/fresque.md'
     })
   })
 })

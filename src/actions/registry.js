@@ -14,6 +14,7 @@ import { findPerson } from './findPerson'
 import { learnFrom } from './learnFrom'
 import { exploreTopic } from './exploreTopic'
 import { brainstorm } from './brainstorm'
+import { revealPossibilities } from './reveal'
 
 export const ACTIONS = Object.freeze({
   [ACTION_IDS.PUBLISH]: {
@@ -64,6 +65,13 @@ export const ACTIONS = Object.freeze({
     descriptionKey: 'actions.descriptions.brainstorm',
     contexts: ['topic', 'resource'],
     run: brainstorm
+  },
+  [ACTION_IDS.REVEAL]: {
+    id: ACTION_IDS.REVEAL,
+    labelKey: 'actions.labels.reveal',
+    descriptionKey: 'actions.descriptions.reveal',
+    contexts: ['topic'],
+    run: revealPossibilities
   }
 })
 
@@ -101,6 +109,10 @@ export function availableActionIds (context = {}) {
   if (type === 'topic' || type === 'person' || people.length > 0) {
     ids.add(ACTION_IDS.FIND_PERSON)
     ids.add(ACTION_IDS.LEARN_FROM)
+  }
+
+  if (type === 'topic') {
+    ids.add(ACTION_IDS.REVEAL)
   }
 
   if (type === 'topic' && resources.length > 0) {

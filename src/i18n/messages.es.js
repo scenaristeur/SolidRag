@@ -19,6 +19,7 @@ export const es = {
       coherence: 'Coherencia',
       search: 'Búsqueda',
       discover: 'Descubrimiento',
+      carnet: 'Cuaderno',
       unread: '{count} mensaje(s) sin leer',
       label: 'Navegación principal'
     },
@@ -91,11 +92,14 @@ export const es = {
     signatureLocalKeyMissing: 'La clave privada de tu perfil no está disponible en este dispositivo: {error}',
     signatureSenderRequired: 'Se necesita un WebID del remitente para firmar el mensaje: {error}',
     signatureFailed: 'No se pudo firmar el mensaje: {error}',
-    signatureInvalidKey: 'Clave pública no válida.'
+    signatureInvalidKey: 'Clave pública no válida.',
+    carnetPublishFailed: 'No se pudo publicar el cuaderno: {error}',
+    carnetIndexFailed: 'No se pudo indexar el cuaderno en Albert: {error}'
   },
   home: {
-    title: 'Bienvenido a Solid-Albert Bridge',
-    intro: 'Esta aplicación combina Solid Protocol y Albert RAG para publicar tus documentos en Pods descentralizados y consultarlos mediante búsqueda semántica.',
+    kicker: 'Solid-Albert Bridge',
+    title: '¿Qué te gustaría ver existir en tu mundo, si el dinero no fuera un obstáculo?',
+    intro: 'Revelar y movilizar el potencial latente: lo que tienes, lo que sabes, lo que quieres y lo que ya has hecho posible. Aquí no se cuenta ninguna contribución: el Pod guarda la memoria y Albert solo ayuda a encontrarla.',
     features: {
       publishTitle: '✨ Publicar en Solid',
       publishText: 'Guarda tus documentos en Pods personales descentralizados',
@@ -107,8 +111,76 @@ export const es = {
     cta: {
       pod: 'Acceder a mi Pod',
       chat: 'Iniciar el chat RAG',
-      needs: 'Mis necesidades'
+      needs: 'Mis necesidades',
+      experience: 'Documentar una experiencia'
     }
+  },
+  carnet: {
+    kicker: 'El cuaderno de los posibles',
+    title: 'Lo que es posible, ya está aquí',
+    intro: 'Una memoria viva de lo que tienes, sabes, quieres y ya has hecho posible. Reúne fuentes que siguen en manos de sus dueños; no crea clasificaciones ni registro de deudas.',
+    guardrail: 'Las firmas prueban la autoría, nunca el mérito. Las coincidencias ayudan a encontrarse; no puntúan a las personas.',
+    loginNotice: 'Inicia sesión en tu Pod para añadir un posible y documentar una experiencia.',
+    login: 'Iniciar sesión',
+    reveal: {
+      title: 'Revelar los posibles',
+      intro: 'Un tema y lo que ya existe: recursos, personas y entradas del cuaderno.',
+      topic: 'Tema que revelar',
+      placeholder: 'Ejemplo: una mediateca que comparte sus colecciones',
+      submit: 'Revelar',
+      submitting: 'Revelando…',
+      results: 'Posibles en torno a « {topic} »',
+      empty: 'Todavía no hay nada visible para este tema. Explora, publica o añade un posible.',
+      resources: 'Recursos',
+      people: 'Personas',
+      possibilities: 'Cuaderno',
+      error: 'No se pudo revelar este tema: {error}'
+    },
+    add: {
+      title: 'Añadir un posible',
+      intro: 'Un deseo, una capacidad, una realización o una disponibilidad. Todo queda legible en public/carnet.md.',
+      kind: 'Tipo de posible',
+      kindEnvie: 'Deseo / necesidad',
+      kindCapacite: 'Capacidad',
+      kindRealisation: 'Realización',
+      kindDisponibilite: 'Disponibilidad',
+      text: 'Describe el posible',
+      placeholder: 'Ejemplo: ofrecer un taller de reparación de bicicletas',
+      availability: 'Disponibilidad (opcional)',
+      availabilityPlaceholder: 'Ejemplo: los sábados por la tarde',
+      submit: 'Añadir al cuaderno',
+      saving: 'Añadiendo…',
+      success: 'Posible añadido al cuaderno.',
+      error: 'No se pudo actualizar el cuaderno: {error}'
+    },
+    experience: {
+      title: 'Documentar una experiencia',
+      intro: 'Una realización se cuenta por lo que hizo posible, no por un balance de contribución.',
+      question: 'Pregunta de entrada',
+      place: 'Lugar',
+      resources: 'Recursos movilizados',
+      happened: 'Lo que ocurrió',
+      learned: 'Lo que aprendimos',
+      submit: 'Publicar la realización',
+      success: 'Realización publicada en tu Pod y añadida al cuaderno.',
+      open: 'Abrir la realización',
+      error: 'No se pudo publicar la realización: {error}'
+    },
+    sections: {
+      desires: 'Deseos y necesidades',
+      capacities: 'Capacidades',
+      realisations: 'Realizaciones',
+      availabilities: 'Disponibilidades'
+    },
+    empty: {
+      desires: 'Todavía no se ha compartido ningún deseo.',
+      capacities: 'Todavía no se ha declarado ninguna capacidad.',
+      realisations: 'Todavía no se ha documentado ninguna realización.',
+      availabilities: 'Todavía no se ha indicado ninguna disponibilidad.'
+    },
+    by: 'por',
+    availability: 'Disponibilidad',
+    source: 'Fuente'
   },
   pod: {
     title: 'Gestión de mi Pod Solid',
@@ -769,16 +841,18 @@ export const es = {
       learnFrom: 'Aprender de {name}',
       learnFromGeneric: 'Aprender de alguien',
       exploreTopic: 'Explorar el tema',
-      brainstorm: 'Hacer una lluvia de ideas'
+      brainstorm: 'Hacer una lluvia de ideas',
+      reveal: 'Revelar los posibles'
     },
     descriptions: {
       publish: 'Publicar un recurso en tu Pod e indexarlo en Albert.',
-      reflect: 'Reflexionar a partir de un recurso o de un tema.',
-      discuss: 'Discutir este recurso con su autor.',
-      findPerson: 'Encontrar a alguien a partir de un tema o de competencias.',
+      reflect: 'Tomarte un tiempo para pensar lo que importa, sin indexarlo.',
+      discuss: 'Entrar en relación con el autor de este recurso.',
+      findPerson: 'Encontrar una capacidad, no un perfil: quién sabe hacer qué.',
       learnFrom: 'Aprender de alguien que compartió información sobre el tema.',
-      exploreTopic: 'Explorar un tema en tus documentos y en los de tus amigos.',
-      brainstorm: 'Hacer una lluvia de ideas con las personas interesadas.'
+      exploreTopic: 'Ver lo que ya existe en tus documentos y en los de tus amigos.',
+      brainstorm: 'Hacer que se encuentren personas interesadas en un mismo tema.',
+      reveal: 'Hacer aparecer los recursos, las personas y los deseos que ya pueden responder a un tema.'
     },
     context: {
       resource: 'Recurso',

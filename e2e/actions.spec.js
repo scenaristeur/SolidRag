@@ -19,6 +19,7 @@ test.describe('Actions sur le Pod', () => {
     await expect(palette.getByRole('button', { name: /Trouver une personne/ })).toBeVisible()
     await expect(palette.getByRole('button', { name: /Apprendre auprès de quelqu’un/ })).toBeVisible()
     await expect(palette.getByRole('button', { name: /Brainstormer/ })).toBeVisible()
+    await expect(palette.getByRole('button', { name: /Révéler les possibles/ })).toBeVisible()
 
     await palette.getByRole('searchbox').fill('explorer')
     await expect(palette.getByRole('button', { name: /Explorer le sujet/ })).toBeVisible()
@@ -62,9 +63,10 @@ test.describe('Actions sur le Pod', () => {
     const hero = page.getByTestId('home-actions')
     await expect(hero.getByRole('heading', { name: 'Que veux-tu faire ?' })).toBeVisible()
     await expect(hero.getByText(/Choisis un verbe/)).toBeVisible()
-    await expect(hero.locator('.action-card')).toHaveCount(7)
+    await expect(hero.locator('.action-card')).toHaveCount(8)
     await expect(hero.getByRole('link', { name: /Publier/ })).toBeVisible()
     await expect(hero.getByRole('link', { name: /Trouver une personne/ })).toBeVisible()
+    await expect(hero.getByRole('link', { name: /Révéler les possibles/ })).toBeVisible()
     await expect(hero.getByText(/Publier une ressource sur votre Pod/)).toBeVisible()
 
     await hero.getByRole('link', { name: /Explorer le sujet/ }).click()

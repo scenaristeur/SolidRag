@@ -9,6 +9,7 @@ import {
 } from './albert'
 import {
   buildDocumentMetadata,
+  parseCarnetCollectionMarkdown,
   parseDocumentMarkdown,
   parseNeedCollectionMarkdown
 } from './document'
@@ -17,6 +18,11 @@ import {
   SHARED_MARKDOWN_FILENAME,
   SHARED_NEEDS_ALBERT_FILENAME
 } from './needs'
+import {
+  syncSharedCarnetToAlbert,
+  SHARED_CARNET_FILENAME,
+  SHARED_CARNET_ALBERT_FILENAME
+} from './carnet'
 import { recordReindexRun } from './reindexHistory'
 
 const INDEXABLE_RE = /\.(md|markdown|txt|html)$/i
@@ -89,10 +95,21 @@ export async function getIndexedDocuments () {
 }
 
 function expectedAlbertName (file) {
-  return file.name === SHARED_MARKDOWN_FILENAME &&
+  if (
+    file.name === SHARED_MARKDOWN_FILENAME &&
     file.url.endsWith(`/public/${SHARED_MARKDOWN_FILENAME}`)
-    ? SHARED_NEEDS_ALBERT_FILENAME
-    : file.name
+  ) {
+    return SHARED_NEEDS_ALBERT_FILENAME
+  }
+
+  if (
+    file.name === SHARED_CARNET_FILENAME &&
+    file.url.endsWith(`/public/${SHARED_CARNET_FILENAME}`)
+  ) {
+    return SHARED_CARNET_ALBERT_FILENAME
+  }
+
+  return file.name
 }
 
 /**
@@ -279,6 +296,7 @@ function compareFile (file, document, cachedHash, contentHash) {
  * @param {Array} params.podFiles
  * @param {Array} params.albertDocuments
  * @param {boolean} [params.needsEmpty]
+ * @param {boolean} [params.carnetEmpty]
  * @param {object} [params.hashes] Empreintes connues, par nom Albert attendu.
  * @param {object} [params.contentHashes] Empreintes recalculées, par nom Albert attendu.
  * @returns {object}
@@ -288,6 +306,7 @@ export function computeIndexStatus ({
   podFiles = [],
   albertDocuments = [],
   needsEmpty = false,
+  carnetEmpty = false,
   hashes = {},
   contentHashes = {}
 }) {
@@ -314,6 +333,18 @@ export function computeIndexStatus ({
         ...compared,
         status: 'empty',
         reason: 'no-shared-needs'
+      }
+    }
+
+    if (
+      !document &&
+      carnetEmpty &&
+      file.name === SHARED_CARNET_FILENAME
+    ) {
+      return {
+        ...compared,
+        status: 'empty',
+        reason: 'no-carnet-entries'
       }
     }
 
@@ -365,6 +396,20 @@ export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
     }
   }
 
+  let carnetEmpty = false
+  const carnetFile = files.find(
+    (file) => file.name === SHARED_CARNET_FILENAME &&
+      file.url.endsWith(`/public/${SHARED_CARNET_FILENAME}`)
+  )
+  if (carnetFile) {
+    try {
+      const content = await readFileInPod(carnetFile.url)
+      carnetEmpty = parseCarnetCollectionMarkdown(content).length === 0
+    } catch {
+      carnetEmpty = false
+    }
+  }
+
   let albertDocuments = []
   try {
     albertDocuments = await getIndexedDocuments()
@@ -389,6 +434,7 @@ export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
     podFiles: files,
     albertDocuments,
     needsEmpty,
+    carnetEmpty,
     hashes,
     contentHashes
   })
@@ -403,6 +449,13 @@ async function doReindexPublicFile (file) {
   if (file.url.endsWith(`/public/${SHARED_MARKDOWN_FILENAME}`)) {
     const needs = parseNeedCollectionMarkdown(content)
     const result = await syncSharedNeedsToAlbert(needs, file.url, content)
+    rememberIndexHash(file, content)
+    return result
+  }
+
+  if (file.url.endsWith(`/public/${SHARED_CARNET_FILENAME}`)) {
+    const entries = parseCarnetCollectionMarkdown(content)
+    const result = await syncSharedCarnetToAlbert(entries, file.url, content)
     rememberIndexHash(file, content)
     return result
   }
