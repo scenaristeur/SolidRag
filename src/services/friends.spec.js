@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  dedupeAuberges,
   dedupeNeeds,
   dedupeResources,
   loadFriendDiscovery,
   loadFriends,
+  normalizeFriendAuberges,
   normalizeFriendNeeds,
   normalizeFriendResources
 } from './friends'
@@ -43,6 +45,28 @@ const NEEDS_MARKDOWN = [
   `WebID : ${BOB}`,
   'Date : 2026-01-05T10:00:00.000Z',
   'Besoin : Cherche un développeur Solid pour une médiathèque.',
+  ''
+].join('\n')
+
+const AUBERGES_MARKDOWN = [
+  '---',
+  'type: AubergeCollection',
+  'name: Auberges et relais',
+  `uri: ${BOB_PUBLIC}auberges.md`,
+  '---',
+  '',
+  '## Auberge 1',
+  'ID : bob-auberge-1',
+  'Type : lieu',
+  'Titre : La Médiathèque des possibles',
+  'Territoire : Lyon',
+  'Thématiques : numérique, culture',
+  'Auteur : Bob Martin',
+  `Profil : ${BOB.split('#')[0]}`,
+  `WebID : ${BOB}`,
+  'Date : 2026-01-06T10:00:00.000Z',
+  'Disponibilité : les mercredis',
+  'Description : Une médiathèque qui prête ses salles.',
   ''
 ].join('\n')
 
@@ -101,6 +125,47 @@ describe('découverte des amis', () => {
       sourceUrl: `${BOB_PUBLIC}needs.md`,
       uri: `${BOB_PUBLIC}needs.md#need-bob-need-1`
     })
+  })
+
+  it('normalise les auberges avec leur source Pod', () => {
+    const friend = {
+      webId: BOB,
+      name: 'Bob Martin',
+      publicUrl: BOB_PUBLIC,
+      aubergesUrl: `${BOB_PUBLIC}auberges.md`
+    }
+
+    const auberges = normalizeFriendAuberges(AUBERGES_MARKDOWN, friend)
+
+    expect(auberges).toHaveLength(1)
+    expect(auberges[0]).toMatchObject({
+      id: 'bob-auberge-1',
+      kind: 'lieu',
+      name: 'La Médiathèque des possibles',
+      territory: 'Lyon',
+      themes: ['numérique', 'culture'],
+      author: BOB,
+      authorName: 'Bob Martin',
+      shared: true,
+      sourceWebId: BOB,
+      sourceName: 'Bob Martin',
+      sourceUrl: `${BOB_PUBLIC}auberges.md`
+    })
+  })
+
+  it('déduplique les auberges découvertes chez plusieurs amis', () => {
+    const auberge = {
+      sourceWebId: BOB,
+      author: BOB,
+      id: 'bob-auberge-1',
+      name: 'La Médiathèque des possibles'
+    }
+
+    expect(dedupeAuberges([
+      auberge,
+      { ...auberge },
+      { ...auberge, id: 'bob-auberge-2' }
+    ])).toHaveLength(2)
   })
 
   it('filtre les fichiers publics inutiles et attache leur auteur', () => {
@@ -229,6 +294,29 @@ describe('découverte des amis', () => {
     )
     expect(mocks.listContainer).toHaveBeenCalledWith(
       BOB_PUBLIC,
+      { public: true }
+    )
+  })
+
+  it('agrège les auberges publiques des amis', async () => {
+    mockProfiles()
+    mocks.readFileInPod.mockImplementation(async (url) => {
+      if (url.endsWith('auberges.md')) return AUBERGES_MARKDOWN
+      return NEEDS_MARKDOWN
+    })
+    mocks.listContainer.mockResolvedValue([])
+
+    const result = await loadFriendDiscovery(ALICE)
+
+    expect(result.needs).toHaveLength(1)
+    expect(result.auberges).toHaveLength(1)
+    expect(result.auberges[0]).toMatchObject({
+      id: 'bob-auberge-1',
+      name: 'La Médiathèque des possibles',
+      sourceWebId: BOB
+    })
+    expect(mocks.readFileInPod).toHaveBeenCalledWith(
+      `${BOB_PUBLIC}auberges.md`,
       { public: true }
     )
   })

@@ -104,6 +104,34 @@ describe('computeIndexStatus', () => {
     expect(status.counts.missing).toBe(0)
   })
 
+  it('mappe auberges.md vers shared-auberges.md', () => {
+    const status = computeIndexStatus({
+      publicUrl,
+      podFiles: [file('auberges.md', '2026-01-06T10:00:00.000Z', 90)],
+      albertDocuments: [{
+        id: 1,
+        name: 'shared-auberges.md',
+        created: seconds('2026-01-06T10:05:00.000Z'),
+        size: 90
+      }]
+    })
+
+    expect(status.files[0].expectedName).toBe('shared-auberges.md')
+    expect(status.files[0].status).toBe('up-to-date')
+  })
+
+  it('marque auberges.md comme vide quand aucune contribution n’est publiée', () => {
+    const status = computeIndexStatus({
+      publicUrl,
+      podFiles: [file('auberges.md', '2026-01-06T10:00:00.000Z', 90)],
+      albertDocuments: [],
+      aubergesEmpty: true
+    })
+
+    expect(status.files[0].status).toBe('empty')
+    expect(status.files[0].reason).toBe('no-auberge-entries')
+  })
+
   it('liste les documents orphelins', () => {
     const status = computeIndexStatus({
       publicUrl,

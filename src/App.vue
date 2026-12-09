@@ -22,6 +22,7 @@
         <router-link to="/search">{{ $t('app.nav.search') }}</router-link>
         <router-link to="/discover">{{ $t('app.nav.discover') }}</router-link>
         <router-link to="/carnet">{{ $t('app.nav.carnet') }}</router-link>
+        <router-link to="/auberges">{{ $t('app.nav.auberges') }}</router-link>
       </nav>
 
       <div class="language-switcher">

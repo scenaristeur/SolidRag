@@ -42,6 +42,29 @@ règles suivantes sont des garde-fous de conception, pas des réglages :
    est disponible sans transformer cette disponibilité en capital.
 5. **L’application fonctionne sans Albert.** La révélation reste utile quand
    l’index est indisponible : personnes et carnet sont lus directement.
+6. **Le territoire reste Pod-first.** Les Auberges et relais ne sont ni une
+   plateforme centrale ni un annuaire national propriétaire : chaque personne
+   publie son `public/auberges.md`, et l’application n’agrège que le Pod courant
+   et les amis `foaf:knows`. Aucun Supabase, aucun points/karma, aucun
+   classement des lieux ou des personnes.
+
+## Plan territorial — Auberges et relais
+
+La première brique du plan d’action territorial adapte l’ambition des
+« Auberges du Château des Robots » à l’architecture Solid existante :
+
+- un manifeste qui rappelle qu’une auberge est une fonction sociale avant
+  d’être un bâtiment ;
+- trois portes d’entrée (j’ai un lieu, je représente une organisation, je veux
+  participer) ;
+- un formulaire universel pour cinq types de contribution (`lieu`,
+  `organisation`, `competence`, `idee`, `participation`) ;
+- un annuaire agrégé des contributions du Pod courant et des amis déclarés.
+
+Le plan source propose un annuaire centralisé et une base Supabase. Nous ne
+reprenons pas cette partie : le Pod reste la source de vérité, Albert un index
+dérivé, et l’annuaire une vue locale. Une campagne peut mobiliser des
+collectivités sans déplacer la propriété des contributions.
 
 ## Principes d’architecture
 
@@ -78,6 +101,7 @@ règles suivantes sont des garde-fous de conception, pas des réglages :
 | 3 | Service `solidNotifications.js` et verbe `brainstorm`, avec canaux WebSocket/SSE et polling en repli | Terminé (tests unitaires inclus) |
 | 4 | Interfaces contextuelles : barre d’actions, palette de commandes, cartes ressource/personne/sujet | Terminé pour la palette, l’encart d’accueil et les ressources ; verbes exécutés depuis Pod, découverte et chat (tests E2E inclus) |
 | 5 | Valeurs non marchandes : question d’entrée, carnet des possibles, réalisations, verbe `reveal` | Terminé (tests unitaires et E2E inclus) |
-| 6 | Réévaluation d’une éventuelle séparation physique, uniquement sur besoin avéré | Conditionnel |
+| 6 | Plan territorial : manifeste, trois entrées, formulaire universel, annuaire Pod-first des Auberges et relais | Terminé pour la première brique (tests unitaires et E2E inclus) |
+| 7 | Réévaluation d’une éventuelle séparation physique, uniquement sur besoin avéré | Conditionnel |
 
 Le détail des tâches et leur état d’avancement sont dans [`BACKLOG.md`](./BACKLOG.md).

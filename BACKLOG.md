@@ -63,10 +63,41 @@ applications séparées.
 - [x] Tests unitaires (`reveal`, `carnet`, `document`, registre, routes,
   présentation) et E2E (carnet, accueil, palette, i18n FR/EN/ES/DE).
 
-### Phase 6 — Conditionnel
+### Phase 6 — Plan territorial : Auberges et relais
+- [x] **Première brique Pod-first** : manifeste, trois portes d’entrée (lieu,
+  organisation, participation) et formulaire universel à cinq types de
+  contribution.
+- [x] `src/services/auberges.js` : modèle `AubergeCollection`, écriture d’un
+  seul `public/auberges.md`, indexation sous `shared-auberges.md` et agrégation
+  de l’annuaire.
+- [x] Vue `/auberges` : consentement explicite, annuaire en cartes
+  `.auberge-card`, source Pod affichée, suppression réservée à ses propres
+  entrées. Section `home-territory` sur l’accueil avec liens `?entree=…`.
+- [x] Découverte des `public/auberges.md` des amis, avec provenance
+  (`sourceWebId`, `sourceName`, `sourceUrl`) et exclusion des ressources
+  génériques.
+- [x] Index : `auberges.md` → `shared-auberges.md`, état vide
+  `no-auberge-entries` et réindexation ciblée.
+- [x] Garde-fous : aucun Supabase ni plateforme centrale, aucun points/karma/
+  score de contribution, annuaire limité au Pod courant et à `foaf:knows`.
+- [x] Tests unitaires (collection, document, amis, index) et E2E (manifeste,
+  formulaire, contributions des amis, navigation, accueil).
+
+### Phase 7 — Conditionnel
 - [ ] Réévaluer une séparation physique seulement si un besoin concret apparaît.
 
 ## Terminé récemment
+
+### Auberges et relais du plan territorial
+- [x] Manifeste « une fonction sociale avant d’être un bâtiment » et rappel
+      qu’aucune auberge n’est notée, classée ni commissionnée.
+- [x] Formulaire universel pour un lieu, une organisation, une compétence, une
+      idée ou une participation, avec `public/auberges.md` sur le Pod.
+- [x] Annuaire agrégé du Pod courant et des amis déclarés, sans classement ni
+      score, avec lien vers la source et libellé « votre Pod ».
+- [x] Carte territoriale sur l’accueil et entrée de navigation `Auberges`.
+- [x] Index `shared-auberges.md` et état vide dédié.
+- [x] Tests unitaires et E2E en français, avec libellés FR/EN/ES/DE.
 
 ### Carnet des possibles et valeurs non marchandes
 - [x] Accueil reformulé en question d’entrée (« Qu’aimerais-tu voir exister ? »)

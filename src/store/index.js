@@ -17,6 +17,13 @@ import {
   saveSharedCarnetToPod,
   syncSharedCarnetToAlbert
 } from '../services/carnet'
+import {
+  buildAubergeDirectory,
+  getSharedAubergesUrl,
+  loadSharedAubergesFromPod,
+  saveSharedAubergesToPod,
+  syncSharedAubergesToAlbert
+} from '../services/auberges'
 
 const ACTIVE_NEED_KEY = 'solid-active-need'
 const PERSONAL_NEEDS_KEY = 'solid-personal-needs'
@@ -116,6 +123,53 @@ async function syncSharedCarnet (commit, entries) {
   }
 }
 
+async function syncSharedAuberges (commit, entries) {
+  let saved
+
+  try {
+    saved = await saveSharedAubergesToPod(entries)
+    commit('SET_SHARED_AUBERGES_URL', saved.url)
+  } catch (error) {
+    console.warn('Publication des auberges impossible :', error.message)
+    commit(
+      'SET_AUBERGES_ERROR',
+      t('aubergesPublishFailed', { error: error.message || error })
+    )
+    return { success: false, saved: false, error, count: entries.length }
+  }
+
+  try {
+    await syncSharedAubergesToAlbert(entries, saved.url, saved.markdown)
+    commit('SET_AUBERGES_ERROR', '')
+    commit('SET_AUBERGES_SYNC', {
+      count: entries.length,
+      syncedAt: new Date().toISOString()
+    })
+    return {
+      success: true,
+      saved: true,
+      indexed: true,
+      url: saved.url,
+      count: entries.length
+    }
+  } catch (error) {
+    console.warn('Indexation Albert des auberges impossible :', error.message)
+    commit(
+      'SET_AUBERGES_ERROR',
+      t('aubergesIndexFailed', { error: error.message || error })
+    )
+    // Le Markdown public est bien écrit : l'annuaire reste lisible sans Albert.
+    return {
+      success: true,
+      saved: true,
+      indexed: false,
+      error,
+      url: saved.url,
+      count: entries.length
+    }
+  }
+}
+
 async function syncSharedNeeds (commit, needs) {
   const sharedNeeds = needs.filter((need) => need.shared)
   let saved
@@ -170,8 +224,17 @@ export default createStore({
     },
     carnetError: '',
     carnetLoading: false,
+    aubergesEntries: [],
+    sharedAubergesUrl: '',
+    aubergesSync: {
+      count: 0,
+      syncedAt: ''
+    },
+    aubergesError: '',
+    aubergesLoading: false,
     friends: [],
     friendNeeds: [],
+    friendAuberges: [],
     friendResources: [],
     ownSkills: [],
     discoveryLoadedAt: '',
@@ -253,6 +316,28 @@ export default createStore({
       state.carnetError = ''
       state.carnetLoading = false
     },
+    SET_AUBERGES_ENTRIES (state, entries) {
+      state.aubergesEntries = entries
+    },
+    SET_SHARED_AUBERGES_URL (state, url) {
+      state.sharedAubergesUrl = url
+    },
+    SET_AUBERGES_SYNC (state, sync) {
+      state.aubergesSync = sync
+    },
+    SET_AUBERGES_ERROR (state, message) {
+      state.aubergesError = message
+    },
+    SET_AUBERGES_LOADING (state, loading) {
+      state.aubergesLoading = loading
+    },
+    CLEAR_AUBERGES (state) {
+      state.aubergesEntries = []
+      state.sharedAubergesUrl = ''
+      state.aubergesSync = { count: 0, syncedAt: '' }
+      state.aubergesError = ''
+      state.aubergesLoading = false
+    },
     /**
      * Efface uniquement l'état lié au Pod courant. Les besoins personnels et le
      * besoin actif restent dans localStorage et survivent au changement de
@@ -268,10 +353,23 @@ export default createStore({
       state.carnetSync = { count: 0, syncedAt: '' }
       state.carnetError = ''
       state.carnetLoading = false
+      state.aubergesEntries = []
+      state.sharedAubergesUrl = ''
+      state.aubergesSync = { count: 0, syncedAt: '' }
+      state.aubergesError = ''
+      state.aubergesLoading = false
     },
-    SET_DISCOVERY (state, { friends = [], needs = [], resources = [], ownSkills = [], loadedAt = '' }) {
+    SET_DISCOVERY (state, {
+      friends = [],
+      needs = [],
+      auberges = [],
+      resources = [],
+      ownSkills = [],
+      loadedAt = ''
+    }) {
       state.friends = friends
       state.friendNeeds = needs
+      state.friendAuberges = auberges
       state.friendResources = resources
       state.ownSkills = ownSkills
       state.discoveryLoadedAt = loadedAt
@@ -285,6 +383,7 @@ export default createStore({
     CLEAR_DISCOVERY (state) {
       state.friends = []
       state.friendNeeds = []
+      state.friendAuberges = []
       state.friendResources = []
       state.ownSkills = []
       state.discoveryLoadedAt = ''
@@ -481,6 +580,69 @@ export default createStore({
       }
       return result
     },
+    async loadAuberges ({ commit }) {
+      commit('SET_AUBERGES_LOADING', true)
+      commit('SET_AUBERGES_ERROR', '')
+      try {
+        const result = await loadSharedAubergesFromPod()
+        commit('SET_AUBERGES_ENTRIES', result.entries)
+
+        try {
+          commit('SET_SHARED_AUBERGES_URL', await getSharedAubergesUrl())
+        } catch {
+          commit('SET_SHARED_AUBERGES_URL', '')
+        }
+
+        commit('SET_AUBERGES_SYNC', {
+          count: result.entries.length,
+          syncedAt: result.source === 'markdown'
+            ? new Date().toISOString()
+            : ''
+        })
+      } catch (error) {
+        console.warn('Chargement des auberges impossible :', error.message)
+        commit('SET_AUBERGES_ENTRIES', [])
+      } finally {
+        commit('SET_AUBERGES_LOADING', false)
+      }
+    },
+    async addAubergeEntry ({ commit, state }, entry) {
+      const info = getSessionInfo()
+      if (!info.isLoggedIn || !info.webId) {
+        throw new Error(t('loginRequired'))
+      }
+
+      const authorName = await fetchWebIdDisplayName(info.webId)
+      const newEntry = {
+        ...entry,
+        id: entry.id || Date.now(),
+        date: entry.date || new Date().toISOString(),
+        author: entry.author || info.webId,
+        authorName: entry.authorName || authorName
+      }
+
+      const entries = [...state.aubergesEntries, newEntry]
+      const result = await syncSharedAuberges(commit, entries)
+      if (!result.success) throw result.error
+      commit('SET_AUBERGES_ENTRIES', entries)
+      return newEntry
+    },
+    async removeAubergeEntry ({ commit, state }, entryId) {
+      const entries = state.aubergesEntries.filter(
+        (entry) => entry.id !== entryId
+      )
+      const result = await syncSharedAuberges(commit, entries)
+      if (!result.success) throw result.error
+      commit('SET_AUBERGES_ENTRIES', entries)
+      return entries
+    },
+    async reindexSharedAuberges ({ commit, state }) {
+      const result = await syncSharedAuberges(commit, state.aubergesEntries)
+      if (!result.success || result.indexed === false) {
+        throw result.error || new Error(t('aubergesIndexFailed', { error: '' }))
+      }
+      return result
+    },
     async loadDiscovery ({ commit, state }, { force = false } = {}) {
       if (!force && state.discoveryLoadedAt) {
         const age = Date.now() - Date.parse(state.discoveryLoadedAt)
@@ -525,6 +687,16 @@ export default createStore({
       ownSkills: state.ownSkills,
       friends: state.friends,
       entries: state.carnetEntries
+    }),
+    aubergesEntries: (state) => state.aubergesEntries,
+    sharedAubergesUrl: (state) => state.sharedAubergesUrl,
+    aubergesSync: (state) => state.aubergesSync,
+    aubergesError: (state) => state.aubergesError,
+    aubergesLoading: (state) => state.aubergesLoading,
+    friendAuberges: (state) => state.friendAuberges,
+    aubergeDirectory: (state) => buildAubergeDirectory({
+      ownEntries: state.aubergesEntries,
+      friendAuberges: state.friendAuberges
     }),
     friends: (state) => state.friends,
     friendNeeds: (state) => state.friendNeeds,

@@ -17,6 +17,16 @@ test.describe('Navigation et page d\'accueil', () => {
     await expect(page.getByRole('link', { name: 'Commencer le chat RAG' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Mes besoins', exact: true })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Documenter une expérience' })).toBeVisible()
+
+    // La première brique du plan territorial est visible dès l'accueil.
+    const territory = page.getByTestId('home-territory')
+    await expect(territory.getByRole('heading', {
+      name: 'Et si votre territoire devenait une auberge ?'
+    })).toBeVisible()
+    await expect(territory.getByRole('link', { name: /J’ai un lieu/ })).toBeVisible()
+    await expect(territory.getByRole('link', { name: /Je représente une organisation/ }))
+      .toBeVisible()
+    await expect(territory.getByRole('link', { name: /Je veux participer/ })).toBeVisible()
   })
 
   test('permet de naviguer vers les différentes vues via la barre de navigation', async ({ page }) => {
@@ -29,6 +39,7 @@ test.describe('Navigation et page d\'accueil', () => {
     await expect(nav.getByRole('link', { name: 'Mes Besoins' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Découverte' })).toBeVisible()
     await expect(nav.getByRole('link', { name: 'Carnet', exact: true })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Auberges', exact: true })).toBeVisible()
 
     // Vers la vue Pod
     await nav.getByRole('link', { name: 'Mon Pod' }).click()

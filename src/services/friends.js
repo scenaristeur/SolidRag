@@ -1,7 +1,10 @@
 import { fetchWebIdProfile } from './profile'
 import { getMockProfile } from './profileMock'
 import { isMockMode, listContainer, readFileInPod } from './solid'
-import { parseNeedCollectionMarkdown } from './document'
+import {
+  parseAubergeCollectionMarkdown,
+  parseNeedCollectionMarkdown
+} from './document'
 import { getWebIdDisplayName, getWebIdProfileUrl } from '../utils/webid'
 
 export const MAX_FRIENDS = 50
@@ -10,9 +13,11 @@ export const MAX_PUBLIC_DEPTH = 3
 
 const NEEDS_FILENAME = 'needs.md'
 const CARNET_FILENAME = 'carnet.md'
+const AUBERGES_FILENAME = 'auberges.md'
 const IGNORED_PUBLIC_FILES = new Set([
   NEEDS_FILENAME,
   CARNET_FILENAME,
+  AUBERGES_FILENAME,
   'needs.json'
 ])
 
@@ -66,7 +71,8 @@ function withFriendUrls (friend) {
     profileUrl: friend.profileUrl || getWebIdProfileUrl(friend.webId),
     podRoot: friend.podRoot ? podBase(friend.podRoot) : '',
     publicUrl,
-    needsUrl: publicUrl ? `${publicUrl}${NEEDS_FILENAME}` : ''
+    needsUrl: publicUrl ? `${publicUrl}${NEEDS_FILENAME}` : '',
+    aubergesUrl: publicUrl ? `${publicUrl}${AUBERGES_FILENAME}` : ''
   }
 }
 
@@ -121,8 +127,39 @@ export function normalizeFriendNeeds (markdown, friend) {
 }
 
 /**
+ * Transforme le Markdown `public/auberges.md` d'un ami en contributions
+ * affichables dans l'annuaire territorial.
+ *
+ * @param {string} markdown
+ * @param {object} friend
+ * @returns {Array}
+ */
+export function normalizeFriendAuberges (markdown, friend) {
+  const aubergesUrl = friend.aubergesUrl || withFriendUrls(friend).aubergesUrl
+  const sourceName = friendLabel(friend)
+
+  return parseAubergeCollectionMarkdown(markdown).map((entry, index) => {
+    const id = entry.id || `${friend.webId}-auberge-${index}`
+    return {
+      ...entry,
+      id,
+      author: entry.author || friend.webId,
+      authorName: entry.authorName || sourceName,
+      shared: true,
+      sourceWebId: friend.webId,
+      sourceName,
+      sourceUrl: aubergesUrl,
+      uri: aubergesUrl
+        ? `${aubergesUrl}#auberge-${encodeURIComponent(String(id))}`
+        : ''
+    }
+  })
+}
+
+/**
  * Ne garde que les fichiers publics utiles et attache leur provenance.
- * `needs.md` est exclu : il est déjà présenté dans la section des besoins.
+ * `needs.md` et `auberges.md` sont exclus : ils sont présentés dans leurs
+ * vues dédiées.
  *
  * @param {Array} items
  * @param {object} friend
@@ -210,6 +247,26 @@ export function dedupeNeeds (needs = []) {
       need.author || '',
       need.id || '',
       need.text || ''
+    ].join('|')
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * Déduplique les contributions territoriales découvertes chez plusieurs amis.
+ * @param {Array} auberges
+ * @returns {Array}
+ */
+export function dedupeAuberges (auberges = []) {
+  const seen = new Set()
+  return auberges.filter((entry) => {
+    const key = [
+      entry.sourceWebId || '',
+      entry.author || '',
+      entry.id || '',
+      entry.name || entry.description || ''
     ].join('|')
     if (seen.has(key)) return false
     seen.add(key)
@@ -331,15 +388,19 @@ export async function loadFriendDiscovery (webId) {
       return {
         ...friend,
         needs: [],
+        auberges: [],
         resources: [],
         needsError: '',
+        aubergesError: '',
         resourcesError: ''
       }
     }
 
-    const [needsResult, resourcesResult] = await Promise.allSettled([
+    const [needsResult, aubergesResult, resourcesResult] = await Promise.allSettled([
       readFileInPod(friend.needsUrl, { public: true })
         .then((content) => normalizeFriendNeeds(content, friend)),
+      readFileInPod(friend.aubergesUrl, { public: true })
+        .then((content) => normalizeFriendAuberges(content, friend)),
       (async () => {
         const items = []
         await collectPublicResourceItems(
@@ -355,12 +416,20 @@ export async function loadFriendDiscovery (webId) {
     return {
       ...friend,
       needs: needsResult.status === 'fulfilled' ? needsResult.value : [],
+      auberges: aubergesResult.status === 'fulfilled'
+        ? aubergesResult.value
+        : [],
       resources: resourcesResult.status === 'fulfilled'
         ? resourcesResult.value
         : [],
       needsError:
         needsResult.status === 'rejected' && !isMissingResource(needsResult.reason)
           ? needsResult.reason?.message || String(needsResult.reason)
+          : '',
+      aubergesError:
+        aubergesResult.status === 'rejected' &&
+        !isMissingResource(aubergesResult.reason)
+          ? aubergesResult.reason?.message || String(aubergesResult.reason)
           : '',
       resourcesError:
         resourcesResult.status === 'rejected' &&
@@ -373,6 +442,9 @@ export async function loadFriendDiscovery (webId) {
   return {
     friends: detailedFriends,
     needs: dedupeNeeds(detailedFriends.flatMap((friend) => friend.needs)),
+    auberges: dedupeAuberges(
+      detailedFriends.flatMap((friend) => friend.auberges)
+    ),
     resources: dedupeResources(
       detailedFriends.flatMap((friend) => friend.resources)
     ),

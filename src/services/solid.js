@@ -234,6 +234,36 @@ const MOCK_FILES = {
       ].join('\n')
     },
     {
+      url: 'https://bob.example.com/public/auberges.md',
+      name: 'auberges.md',
+      isContainer: false,
+      modified: '2026-01-06T10:00:00.000Z',
+      size: 320,
+      content: [
+        '---',
+        'type: AubergeCollection',
+        'name: Auberges et relais',
+        'uri: https://bob.example.com/public/auberges.md',
+        'date: 2026-01-06T10:00:00.000Z',
+        'count: 1',
+        '---',
+        '',
+        '## Auberge 1',
+        'ID : bob-auberge-1',
+        'Type : lieu',
+        'Titre : La Médiathèque des possibles',
+        'Territoire : Lyon',
+        'Thématiques : numérique, culture, rencontre',
+        'Auteur : Bob Martin',
+        'Profil : https://bob.example.com/profile/card',
+        'WebID : https://bob.example.com/profile/card#me',
+        'Date : 2026-01-06T10:00:00.000Z',
+        'Disponibilité : les mercredis après-midi',
+        'Description : Une médiathèque qui prête ses salles pour des ateliers ouverts.',
+        ''
+      ].join('\n')
+    },
+    {
       url: 'https://bob.example.com/public/projets/',
       name: 'projets',
       isContainer: true

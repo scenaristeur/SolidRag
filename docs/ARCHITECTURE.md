@@ -57,8 +57,18 @@ d’accès direct à l’API Albert depuis le navigateur.
 7. Un hash est mémorisé localement après chaque réindexation, puis utilisé lors
    de la prochaine vérification.
 
-Cas particulier : `public/needs.md` est indexé dans Albert sous le nom
-`shared-needs.md`. Le fichier Pod reste l’unique source de vérité.
+Cas particuliers : les collections Markdown publiques sont indexées dans Albert
+sous un nom stable qui ne dépend pas du propriétaire du Pod :
+
+| Fichier Pod | Nom Albert |
+|---|---|
+| `public/needs.md` | `shared-needs.md` |
+| `public/carnet.md` | `shared-carnet.md` |
+| `public/auberges.md` | `shared-auberges.md` |
+
+Le fichier Pod reste l’unique source de vérité. Une collection vide est
+signalée par l’état `empty` (`no-carnet-entries`, `no-auberge-entries`) au lieu
+d’être indexée comme un document ordinaire.
 
 ### 3.2 Chat RAG
 
@@ -88,14 +98,18 @@ pas « utiliser tous les documents ».
 1. Le profil de l’utilisateur connecté est lu pour obtenir `foaf:knows`.
 2. Pour chaque ami, `fetchWebIdProfile()` lit le nom, le stockage et les
    compétences (`schema:skills` / `schema:knowsAbout`).
-3. `<pod-ami>/public/needs.md` est analysé.
+3. `<pod-ami>/public/needs.md` et `<pod-ami>/public/auberges.md` sont analysés
+   séparément (`normalizeFriendNeeds`, `normalizeFriendAuberges`).
 4. Le contenu de `<pod-ami>/public/` est parcouru récursivement
    (profondeur 3, 100 ressources par ami).
-5. Les besoins et ressources sont normalisés, dédupliqués puis affichés.
+5. Les besoins, contributions territoriales et ressources sont normalisés,
+   dédupliqués puis affichés. `needs.md`, `carnet.md` et `auberges.md` sont
+   exclus des ressources génériques : ils ont leurs vues dédiées.
 
 Il n’existe **pas d’annuaire global**. Les lectures publiques utilisent
 `credentials: 'omit'` pour éviter d’envoyer le token de l’utilisateur courant à
-un autre Pod et pour éviter les préflights CORS inutiles.
+un autre Pod et pour éviter les préflights CORS inutiles. L’annuaire des
+Auberges ne lit donc que le Pod courant et les amis explicitement déclarés.
 
 ### 3.4 Inbox et échanges
 
@@ -262,6 +276,37 @@ et les nœuds blank.
    français, `CHAT_STRINGS.de.languageName` vaut `allemand` tandis que les
    libellés visibles sont en allemand.
 
+### 3.12 Auberges et relais (plan territorial)
+
+1. `src/services/auberges.js` porte le modèle `AubergeCollection` et les cinq
+   types de contribution du formulaire universel : `lieu`, `organisation`,
+   `competence`, `idee`, `participation`. Aucun type ne porte de score, de
+   rang ou de compteur.
+2. Le formulaire universel écrit un unique fichier `<pod>/public/auberges.md`
+   avec `saveSharedAubergesToPod()`, puis indexe exactement le même Markdown
+   sous `shared-auberges.md` avec `syncSharedAubergesToAlbert()`. Une
+   indexation Albert en échec n’annule pas l’écriture Pod : le fichier public
+   reste la source de vérité.
+3. `buildAubergeDirectory({ ownEntries, friendAuberges })` agrège les
+   contributions du Pod courant et celles des amis déclarés. Il normalise le
+   type, déduplique par source et conserve l’ordre de publication : aucun
+   classement, aucun `matchScore`, aucune mise en avant liée à la personne.
+4. La vue `/auberges` (`AubergesView.vue`) affiche le manifeste, trois portes
+   d’entrée (`?entree=lieu|organisation|participation`), le formulaire avec
+   consentement explicite et l’annuaire en cartes `.auberge-card`. La page
+   d’accueil expose la même campagne dans une section
+   `data-testid="home-territory"`.
+5. La découverte d’amis normalise `public/auberges.md` avec sa provenance
+   (`sourceWebId`, `sourceName`, `sourceUrl`) et exclut ce fichier des
+   ressources génériques, comme `needs.md` et `carnet.md`.
+6. Garde-fous : aucune plateforme centralisée, aucun Supabase, aucun points /
+   karma / registre de contribution. L’annuaire ne dépasse jamais le Pod
+   courant et les amis `foaf:knows`. Les signatures prouvent l’auteur d’une
+   contribution, jamais sa valeur.
+7. L’index signale `auberges.md` vide (`no-auberge-entries`) et la
+   réindexation ciblée réutilise le même Markdown plutôt que de reconstruire un
+   contenu différent.
+
 ## 4. Contrats de données
 
 ### Document Markdown
@@ -290,6 +335,46 @@ Généré par `buildDocumentMarkdown()` et lu par `parseDocumentMarkdown()`.
 Un seul fichier `<pod>/public/needs.md`, de type `NeedCollection`, indexé dans
 Albert sous `shared-needs.md`. Les besoins personnels restent dans
 `localStorage` et ne sont jamais publiés.
+
+### Carnet des possibles
+
+`<pod>/public/carnet.md` est une collection `CarnetCollection` pour les
+possibles sans autre foyer (envie, capacité, réalisation, disponibilité).
+C’est une vue légère : elle ne duplique ni les besoins partagés, ni les
+compétences du profil, ni les documents publiés. Le fichier est lisible comme
+du Markdown simple et indexé sous `shared-carnet.md`.
+
+### Auberges et relais
+
+```markdown
+---
+'@context': https://www.w3.org/ns/activitystreams
+type: AubergeCollection
+uri: https://pod.example/public/auberges.md
+name: Auberges et relais
+date: 2026-01-06T10:00:00.000Z
+count: 1
+---
+
+## Auberge 1
+ID : auberge-1
+Type : lieu
+Titre : La Halte des possibles
+Territoire : Villeurbanne
+Thématiques : numérique, jardinage
+Auteur : Alice
+Profil : https://alice.example.com/profile/card
+WebID : https://alice.example.com/profile/card#me
+Date : 2026-01-06T10:00:00.000Z
+Disponibilité : les samedis
+Contact : https://alice.example.com/public/inbox/
+Description : Une salle ouverte pour des ateliers et des rencontres.
+```
+
+Généré par `buildAubergeCollectionMarkdown()` et lu par
+`parseAubergeCollectionMarkdown()`. Le type vaut `AubergeCollection`, le
+`Type` d’une entrée appartient à `AUBERGE_KINDS`, et aucun champ de score ou de
+classement n’est accepté.
 
 ### Message d’inbox
 
@@ -352,6 +437,9 @@ normalise avant l’envoi.
   séparés par WebID, sans résolution automatique des conflits.
 - **RAG strict** : pas de connaissance externe, sources citées obligatoires.
 - **Découverte limitée** : uniquement `foaf:knows` et `public/`.
+- **Territoire non marchand** : les Auberges et relais restent des fichiers Pod
+  et un annuaire d’amis ; aucune plateforme centrale, aucun classement ni
+  rémunération des contributions.
 - **Besoins séparés du compte** : changer de Pod ne supprime jamais les besoins
   personnels ni le besoin actif.
 - **Actions contrôlées** : la cohérence est en lecture seule ; les suppressions
@@ -402,7 +490,9 @@ Les tests live créent des collections temporaires et nettoient leurs écritures
 
 ## 8. Limites connues
 
-- Pas d’annuaire global de Pods ni de découverte hors `foaf:knows`.
+- Pas d’annuaire global de Pods ni de découverte hors `foaf:knows`. L’annuaire
+  des Auberges suit la même limite : il n’agrège que le Pod courant et les
+  fichiers `public/auberges.md` des amis déclarés.
 - Pas de temps réel garanti pour l’inbox : polling par défaut.
 - Pas d'accusé de lecture Solid ; le suivi des non-lus est local.
 - Le blocage d'un expéditeur et les signalements sont locaux au navigateur :

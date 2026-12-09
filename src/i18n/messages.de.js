@@ -20,6 +20,7 @@ export const de = {
       search: 'Suche',
       discover: 'Entdecken',
       carnet: 'Notizbuch',
+      auberges: 'Herbergen',
       unread: '{count} ungelesene Nachricht(en)',
       label: 'Hauptnavigation'
     },
@@ -94,7 +95,9 @@ export const de = {
     signatureFailed: 'Die Nachricht konnte nicht signiert werden: {error}',
     signatureInvalidKey: 'Ungültiger öffentlicher Schlüssel.',
     carnetPublishFailed: 'Notizbuch konnte nicht veröffentlicht werden: {error}',
-    carnetIndexFailed: 'Albert-Indexierung des Notizbuchs fehlgeschlagen: {error}'
+    carnetIndexFailed: 'Albert-Indexierung des Notizbuchs fehlgeschlagen: {error}',
+    aubergesPublishFailed: 'Herbergen konnten nicht veröffentlicht werden: {error}',
+    aubergesIndexFailed: 'Albert-Indexierung der Herbergen fehlgeschlagen: {error}'
   },
   home: {
     kicker: 'Solid-Albert Bridge',
@@ -113,6 +116,15 @@ export const de = {
       chat: 'RAG-Chat starten',
       needs: 'Meine Bedürfnisse',
       experience: 'Erfahrung dokumentieren'
+    },
+    territory: {
+      kicker: 'Die Herbergen der Anderen Welt',
+      title: 'Und wenn dein Gebiet eine Herberge würde?',
+      intro: 'Ein offenes Netz von Orten der Begegnung, des Teilens und Experimentierens. Jeder Beitrag bleibt auf seinem Pod: keine zentrale Plattform, keine Rangliste, keine Provision.',
+      havePlace: 'Ich habe einen Ort',
+      organisation: 'Ich vertrete eine Organisation',
+      participate: 'Ich möchte mitmachen',
+      cta: 'Das Herbergsverzeichnis öffnen'
     }
   },
   carnet: {
@@ -181,6 +193,67 @@ export const de = {
     by: 'von',
     availability: 'Verfügbarkeit',
     source: 'Quelle'
+  },
+  auberges: {
+    kicker: 'Der territoriale Plan',
+    title: 'Herbergen und Relais der Anderen Welt',
+    intro: 'Orte, Kollektive, Kompetenzen und Wünsche verbinden, damit Tausende Herbergen entstehen. Jede Person veröffentlicht auf ihrem eigenen Pod; das Verzeichnis sammelt nur eingewilligte Beiträge.',
+    manifestoTitle: 'Eine soziale Funktion vor einem Gebäude',
+    manifestoText: 'Eine Herberge kann eine Mediathek, ein Dritter Ort, ein Bauernhof, ein Vereinscafé, ein Garten, eine Werkstatt oder ein Haus sein. Man kommt zusammen, um sich zu begegnen, zu lernen, weiterzugeben, zu experimentieren, füreinander zu sorgen und Projekte entstehen zu lassen, ohne Konsumzwang.',
+    guardrail: 'Hier wird keine Herberge bewertet, eingestuft oder provisionalisiert. Signaturen beweisen die Urheberschaft eines Beitrags, niemals seinen Wert. Das Verzeichnis dient der Begegnung und der gegenseitigen Hilfe.',
+    loginNotice: 'Melde dich bei deinem Pod an, um einen Ort, eine Organisation, eine Kompetenz, eine Idee oder deine Teilnahme vorzuschlagen.',
+    login: 'Anmelden',
+    entries: {
+      title: 'Drei Eingangstüren',
+      intro: 'Wähle die, die zu dir passt: Das Formular passt sich jedem Beitrag an, selbst einer einfachen Idee.',
+      place: 'Ich habe einen Ort',
+      placeHint: 'Ein Saal, ein Garten, ein Café, eine Werkstatt, ein ungenutzter Raum…',
+      organisation: 'Ich vertrete eine Organisation',
+      organisationHint: 'Verein, Kollektiv, Dritter Ort, Kommune, Unternehmen…',
+      participate: 'Ich möchte mitmachen',
+      participateHint: 'Eine Kompetenz, eine Idee, ein Wunsch, Zeit, Zuhören…'
+    },
+    form: {
+      title: 'Das universelle Formular',
+      intro: 'Es soll in zwei Minuten auszufüllen und später ergänzbar sein. Kein Feld dient dazu, Menschen zu bewerten.',
+      publicNotice: 'Was du eingibst, wird in public/auberges.md auf deinem Pod veröffentlicht. Gib keine sensiblen persönlichen Daten an und trage einen Kontakt nur ein, wenn du mit der Veröffentlichung einverstanden bist.',
+      kind: 'Art des Beitrags',
+      name: 'Name des Ortes, Projekts oder der Organisation',
+      namePlaceholder: 'Beispiel: Die Herberge der Möglichkeiten',
+      territory: 'Gebiet / Gemeinde',
+      territoryPlaceholder: 'Beispiel: Rhône, Villeurbanne',
+      themes: 'Themen (durch Kommas getrennt)',
+      themesPlaceholder: 'Beispiel: Digitales, Gärtnern, Gesundheit, Spaziergang',
+      description: 'Beschreibe, was du anbietest',
+      descriptionPlaceholder: 'Ein Ort, eine Aktivität, eine Kompetenz, eine Idee oder ein Wunsch zum Teilen.',
+      availability: 'Verfügbarkeit (optional)',
+      availabilityPlaceholder: 'Beispiel: Samstagnachmittag',
+      contact: 'Öffentlicher Kontakt (optional)',
+      contactPlaceholder: 'Beispiel: eine Adresse, ein Link oder ein öffentlicher Posteingang',
+      consent: 'Ich stimme zu, dass diese Informationen in der öffentlichen Datei meines Pods veröffentlicht werden.',
+      submit: 'Beitrag veröffentlichen',
+      saving: 'Wird veröffentlicht…',
+      success: 'Beitrag im Verzeichnis deines Pods veröffentlicht.',
+      error: 'Das Verzeichnis kann nicht aktualisiert werden: {error}'
+    },
+    directory: {
+      title: 'Das Verzeichnis der Herbergen und Relais',
+      intro: 'Deine Beiträge und die der in deinem Profil angegebenen Freunde. Außerhalb dieses Bereichs wird nichts durchsucht.',
+      empty: 'Noch kein Beitrag sichtbar. Schlage den ersten vor!',
+      territory: 'Gebiet',
+      availability: 'Verfügbarkeit',
+      contact: 'Kontakt',
+      by: 'von',
+      source: 'Quelle ansehen',
+      own: 'dein Pod'
+    },
+    kinds: {
+      lieu: 'Ort',
+      organisation: 'Organisation',
+      competence: 'Kompetenz',
+      idee: 'Idee / Bedürfnis',
+      participation: 'Teilnahme'
+    }
   },
   pod: {
     title: 'Verwaltung meines Solid-Pods',

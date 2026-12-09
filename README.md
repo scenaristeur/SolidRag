@@ -118,6 +118,30 @@ Application web combinant les technologies Solid Protocol et Albert RAG, permett
 - Ouverture des résultats dans le visualiseur
 - Contact direct des auteurs depuis les résultats
 
+### 9. Carnet des possibles et valeurs non marchandes
+- Accueil posant la question « Qu’aimerais-tu voir exister ? »
+- Page **Carnet** agrégeant envies/besoins, capacités, réalisations et
+  disponibilités depuis les sources existantes du Pod
+- `public/carnet.md` pour les possibles sans autre foyer, lisible et exportable
+  en Markdown simple
+- Type de document « Réalisation » (question, lieu, ressources, déroulé,
+  apprentissages)
+- Verbe **révéler** (route `/carnet`) composant exploration, personnes et
+  carnet, même sans Albert
+- Aucun points, karma, score de contribution ni registre de mérite : les
+  signatures prouvent l’auteur, jamais sa valeur
+
+### 10. Plan territorial : Auberges et relais
+- Manifeste « une fonction sociale avant d’être un bâtiment »
+- Trois portes d’entrée : j’ai un lieu, je représente une organisation, je veux
+  participer
+- Formulaire universel pour cinq types de contribution (`lieu`, `organisation`,
+  `competence`, `idee`, `participation`)
+- Contributions publiées dans `public/auberges.md` et indexées sous
+  `shared-auberges.md`
+- Annuaire du Pod courant et des `public/auberges.md` des amis `foaf:knows`,
+  sans plateforme centrale, sans classement et sans commission
+
 ## Architecture
 
 Cette structure et ces services sont conçus pour être réutilisables dans
@@ -145,6 +169,8 @@ src/
 ├── services/
 │   ├── accounts.js      # Comptes Solid enregistrés et compte actif (localStorage)
 │   ├── albert.js        # Client du proxy Albert (recherche, chat, indexation)
+│   ├── auberges.js      # Auberges et relais : collection publique et annuaire
+│   ├── carnet.js        # Carnet des possibles agrégé et fichier public léger
 │   ├── coherence.js     # Analyse de cohérence, comparaison multi-Pod
 │   ├── confirm.js       # Modale de confirmation globale
 │   ├── document.js      # Sérialisation Markdown + frontmatter YAML-LD

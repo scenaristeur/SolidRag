@@ -20,6 +20,7 @@ export const es = {
       search: 'Búsqueda',
       discover: 'Descubrimiento',
       carnet: 'Cuaderno',
+      auberges: 'Posadas',
       unread: '{count} mensaje(s) sin leer',
       label: 'Navegación principal'
     },
@@ -94,7 +95,9 @@ export const es = {
     signatureFailed: 'No se pudo firmar el mensaje: {error}',
     signatureInvalidKey: 'Clave pública no válida.',
     carnetPublishFailed: 'No se pudo publicar el cuaderno: {error}',
-    carnetIndexFailed: 'No se pudo indexar el cuaderno en Albert: {error}'
+    carnetIndexFailed: 'No se pudo indexar el cuaderno en Albert: {error}',
+    aubergesPublishFailed: 'No se pudieron publicar las posadas: {error}',
+    aubergesIndexFailed: 'No se pudieron indexar las posadas en Albert: {error}'
   },
   home: {
     kicker: 'Solid-Albert Bridge',
@@ -113,6 +116,15 @@ export const es = {
       chat: 'Iniciar el chat RAG',
       needs: 'Mis necesidades',
       experience: 'Documentar una experiencia'
+    },
+    territory: {
+      kicker: 'Las Posadas del Otro Mundo',
+      title: '¿Y si tu territorio se convirtiera en una posada?',
+      intro: 'Una red abierta de lugares de encuentro, intercambio y experimentación. Cada contribución permanece en su Pod: sin plataforma central, sin clasificación, sin comisión.',
+      havePlace: 'Tengo un lugar',
+      organisation: 'Represento a una organización',
+      participate: 'Quiero participar',
+      cta: 'Abrir el directorio de posadas'
     }
   },
   carnet: {
@@ -181,6 +193,67 @@ export const es = {
     by: 'por',
     availability: 'Disponibilidad',
     source: 'Fuente'
+  },
+  auberges: {
+    kicker: 'El plan territorial',
+    title: 'Posadas y relevos del Otro Mundo',
+    intro: 'Conectar lugares, colectivos, competencias y deseos para hacer surgir miles de posadas. Cada persona publica en su Pod; el directorio solo reúne las contribuciones consentidas.',
+    manifestoTitle: 'Una función social antes que un edificio',
+    manifestoText: 'Una posada puede ser una mediateca, un tercer lugar, una granja, un café asociativo, un jardín, un taller o una casa. Se viene a encontrarse, aprender, transmitir, experimentar, cuidarse y hacer surgir proyectos, sin obligación de consumir.',
+    guardrail: 'Aquí ninguna posada se puntúa, se clasifica ni se comisiona. Las firmas prueban la autoría de una contribución, nunca su valor. El directorio sirve para encontrarse y ayudarse.',
+    loginNotice: 'Inicia sesión en tu Pod para proponer un lugar, una organización, una competencia, una idea o tu participación.',
+    login: 'Iniciar sesión',
+    entries: {
+      title: 'Tres puertas de entrada',
+      intro: 'Elige la que te represente: el formulario se adapta a todas las contribuciones, incluso a una simple idea.',
+      place: 'Tengo un lugar',
+      placeHint: 'Una sala, un jardín, un café, un taller, un espacio sin usar…',
+      organisation: 'Represento a una organización',
+      organisationHint: 'Asociación, colectivo, tercer lugar, administración, empresa…',
+      participate: 'Quiero participar',
+      participateHint: 'Una competencia, una idea, un deseo, tiempo, escucha…'
+    },
+    form: {
+      title: 'El formulario universal',
+      intro: 'Debe poder responderse en dos minutos y completarse después. Ningún campo sirve para evaluar a las personas.',
+      publicNotice: 'Lo que introduces se publica en public/auberges.md en tu Pod. No incluyas datos personales sensibles y añade un contacto solo si aceptas que sea público.',
+      kind: 'Tipo de contribución',
+      name: 'Nombre del lugar, del proyecto o de la organización',
+      namePlaceholder: 'Ejemplo: La Posada de los posibles',
+      territory: 'Territorio / municipio',
+      territoryPlaceholder: 'Ejemplo: Ródano, Villeurbanne',
+      themes: 'Temáticas (separadas por comas)',
+      themesPlaceholder: 'Ejemplo: digital, jardinería, salud, paseo',
+      description: 'Describe lo que propones',
+      descriptionPlaceholder: 'Un lugar, una actividad, una competencia, una idea o un deseo que compartir.',
+      availability: 'Disponibilidad (opcional)',
+      availabilityPlaceholder: 'Ejemplo: los sábados por la tarde',
+      contact: 'Contacto público (opcional)',
+      contactPlaceholder: 'Ejemplo: una dirección, un enlace o una bandeja pública',
+      consent: 'Acepto que esta información se publique en el archivo público de mi Pod.',
+      submit: 'Publicar la contribución',
+      saving: 'Publicando…',
+      success: 'Contribución publicada en el directorio de tu Pod.',
+      error: 'No se puede actualizar el directorio: {error}'
+    },
+    directory: {
+      title: 'El directorio de posadas y relevos',
+      intro: 'Tus contribuciones y las de las amistades declaradas en tu perfil. No se rastrea nada fuera de este perímetro.',
+      empty: 'Todavía no hay ninguna contribución visible. ¡Propón la primera!',
+      territory: 'Territorio',
+      availability: 'Disponibilidad',
+      contact: 'Contacto',
+      by: 'por',
+      source: 'Ver la fuente',
+      own: 'tu Pod'
+    },
+    kinds: {
+      lieu: 'Lugar',
+      organisation: 'Organización',
+      competence: 'Competencia',
+      idee: 'Idea / necesidad',
+      participation: 'Participación'
+    }
   },
   pod: {
     title: 'Gestión de mi Pod Solid',

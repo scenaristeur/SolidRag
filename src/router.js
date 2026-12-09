@@ -59,6 +59,11 @@ const routes = [
     path: '/carnet',
     name: 'Carnet',
     component: () => import('./views/CarnetView.vue')
+  },
+  {
+    path: '/auberges',
+    name: 'Auberges',
+    component: () => import('./views/AubergesView.vue')
   }
 ]
 

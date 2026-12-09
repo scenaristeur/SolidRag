@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   DOCUMENT_CONTEXT,
+  buildAubergeCollectionMarkdown,
   buildCarnetCollectionMarkdown,
   buildDocumentMarkdown,
   buildDocumentMetadata,
   buildExperienceBody,
   buildNeedCollectionMarkdown,
+  parseAubergeCollectionMarkdown,
   parseCarnetCollectionMarkdown,
   parseDocumentMarkdown,
   parseNeedCollectionMarkdown
@@ -252,5 +254,51 @@ describe('documents Markdown + YAML-LD', () => {
       title: 'Fresque partagée',
       url: 'https://pod.example/public/experiences/fresque.md'
     })
+  })
+
+  it('sérialise et relit les auberges sans score ni classement', () => {
+    const markdown = buildAubergeCollectionMarkdown({
+      uri: 'https://pod.example/public/auberges.md',
+      date: '2026-12-09T00:00:00.000Z',
+      entries: [{
+        id: 'auberge-1',
+        kind: 'lieu',
+        name: 'La Halte',
+        territory: 'Lyon',
+        themes: ['numérique', 'jardinage'],
+        description: 'Une salle ouverte pour des ateliers.',
+        availability: 'les samedis',
+        contact: 'https://pod.example/public/inbox/',
+        author: 'https://pod.example/profile/card#me',
+        authorName: 'Alice',
+        date: '2026-12-09T00:00:00.000Z'
+      }]
+    })
+
+    const { frontmatter } = parseDocumentMarkdown(markdown)
+    const entries = parseAubergeCollectionMarkdown(markdown)
+
+    expect(frontmatter).toMatchObject({
+      type: 'AubergeCollection',
+      name: 'Auberges et relais',
+      count: 1
+    })
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      id: 'auberge-1',
+      kind: 'lieu',
+      name: 'La Halte',
+      title: 'La Halte',
+      territory: 'Lyon',
+      themes: ['numérique', 'jardinage'],
+      description: 'Une salle ouverte pour des ateliers.',
+      availability: 'les samedis',
+      contact: 'https://pod.example/public/inbox/',
+      author: 'https://pod.example/profile/card#me',
+      authorName: 'Alice',
+      shared: true
+    })
+    expect(markdown.toLowerCase()).not.toContain('score')
+    expect(markdown.toLowerCase()).not.toContain('classement')
   })
 })

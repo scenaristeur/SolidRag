@@ -25,6 +25,7 @@ export const messages = {
         search: 'Recherche',
         discover: 'Découverte',
         carnet: 'Carnet',
+        auberges: 'Auberges',
         unread: '{count} message(s) non lu(s)',
         label: 'Navigation principale'
       },
@@ -99,7 +100,9 @@ export const messages = {
       signatureFailed: 'Signature du message impossible : {error}',
       signatureInvalidKey: 'Clé publique invalide.',
       carnetPublishFailed: 'Publication du carnet impossible : {error}',
-      carnetIndexFailed: 'Indexation Albert du carnet impossible : {error}'
+      carnetIndexFailed: 'Indexation Albert du carnet impossible : {error}',
+      aubergesPublishFailed: 'Publication des auberges impossible : {error}',
+      aubergesIndexFailed: 'Indexation Albert des auberges impossible : {error}'
     },
     home: {
       kicker: 'Solid-Albert Bridge',
@@ -118,6 +121,15 @@ export const messages = {
         chat: 'Commencer le chat RAG',
         needs: 'Mes besoins',
         experience: 'Documenter une expérience'
+      },
+      territory: {
+        kicker: 'Les Auberges de l’Autre Monde',
+        title: 'Et si votre territoire devenait une auberge ?',
+        intro: 'Un réseau ouvert de lieux de rencontres, de partage et d’expérimentation. Chaque contribution reste sur son Pod : pas de plateforme centrale, pas de classement, pas de commission.',
+        havePlace: 'J’ai un lieu',
+        organisation: 'Je représente une organisation',
+        participate: 'Je veux participer',
+        cta: 'Ouvrir l’annuaire des auberges'
       }
     },
     carnet: {
@@ -186,6 +198,67 @@ export const messages = {
       by: 'par',
       availability: 'Disponibilité',
       source: 'Source'
+    },
+    auberges: {
+      kicker: 'Le plan territorial',
+      title: 'Auberges et relais de l’Autre Monde',
+      intro: 'Relier des lieux, des collectifs, des compétences et des envies pour faire émerger des milliers d’auberges. Chacun publie dans son Pod ; l’annuaire agrège seulement les contributions consenties.',
+      manifestoTitle: 'Une fonction sociale avant d’être un bâtiment',
+      manifestoText: 'Une auberge peut être une médiathèque, un tiers-lieu, une ferme, un café associatif, un jardin, un atelier ou une maison. On y vient pour rencontrer, apprendre, transmettre, expérimenter, prendre soin et faire émerger des projets, sans obligation de consommer.',
+      guardrail: 'Ici, aucune auberge n’est notée, classée ni commissionnée. Les signatures prouvent l’auteur d’une contribution, jamais sa valeur. L’annuaire sert à se rencontrer et à s’entraider.',
+      loginNotice: 'Connectez-vous à votre Pod pour proposer un lieu, une organisation, une compétence, une idée ou votre participation.',
+      login: 'Se connecter',
+      entries: {
+        title: 'Trois portes d’entrée',
+        intro: 'Choisissez celle qui vous ressemble : le formulaire s’adapte à toutes les contributions, même une simple idée.',
+        place: 'J’ai un lieu',
+        placeHint: 'Une salle, un jardin, un café, un atelier, un espace inutilisé…',
+        organisation: 'Je représente une organisation',
+        organisationHint: 'Association, collectif, tiers-lieu, collectivité, entreprise…',
+        participate: 'Je veux participer',
+        participateHint: 'Une compétence, une idée, une envie, du temps, une écoute…'
+      },
+      form: {
+        title: 'Le formulaire universel',
+        intro: 'Il faut pouvoir répondre en deux minutes, puis compléter plus tard. Aucun champ ne sert à évaluer les personnes.',
+        publicNotice: 'Ce que vous saisissez est publié dans public/auberges.md sur votre Pod. N’indiquez pas de données personnelles sensibles et ne mettez un contact que si vous acceptez qu’il soit public.',
+        kind: 'Type de contribution',
+        name: 'Nom du lieu, du projet ou de l’organisation',
+        namePlaceholder: 'Exemple : La Halte des possibles',
+        territory: 'Territoire / commune',
+        territoryPlaceholder: 'Exemple : Rhône, Villeurbanne',
+        themes: 'Thématiques (séparées par des virgules)',
+        themesPlaceholder: 'Exemple : numérique, jardinage, santé, balade',
+        description: 'Décrivez ce que vous proposez',
+        descriptionPlaceholder: 'Un lieu, une activité, une compétence, une idée ou une envie à partager.',
+        availability: 'Disponibilités (facultatif)',
+        availabilityPlaceholder: 'Exemple : les samedis après-midi',
+        contact: 'Contact public (facultatif)',
+        contactPlaceholder: 'Exemple : une adresse, un lien ou une inbox publique',
+        consent: 'J’accepte que ces informations soient publiées dans le fichier public de mon Pod.',
+        submit: 'Publier la contribution',
+        saving: 'Publication…',
+        success: 'Contribution publiée dans votre annuaire Pod.',
+        error: 'Impossible de mettre à jour l’annuaire : {error}'
+      },
+      directory: {
+        title: 'L’annuaire des auberges et relais',
+        intro: 'Vos contributions et celles des amis déclarés dans votre profil. Aucune recherche automatique hors de ce périmètre.',
+        empty: 'Aucune contribution visible pour le moment. Proposez la première !',
+        territory: 'Territoire',
+        availability: 'Disponibilités',
+        contact: 'Contact',
+        by: 'par',
+        source: 'Voir la source',
+        own: 'votre Pod'
+      },
+      kinds: {
+        lieu: 'Lieu',
+        organisation: 'Organisation',
+        competence: 'Compétence',
+        idee: 'Idée / besoin',
+        participation: 'Participation'
+      }
     },
     pod: {
       title: 'Gestion de mon Pod Solid',
@@ -891,6 +964,7 @@ export const messages = {
         search: 'Search',
         discover: 'Discover',
         carnet: 'Carnet',
+        auberges: 'Auberges',
         unread: '{count} unread message(s)',
         label: 'Main navigation'
       },
@@ -965,7 +1039,9 @@ export const messages = {
       signatureFailed: 'Could not sign the message: {error}',
       signatureInvalidKey: 'Invalid public key.',
       carnetPublishFailed: 'Carnet publication failed: {error}',
-      carnetIndexFailed: 'Albert carnet indexing failed: {error}'
+      carnetIndexFailed: 'Albert carnet indexing failed: {error}',
+      aubergesPublishFailed: 'Auberges publication failed: {error}',
+      aubergesIndexFailed: 'Albert auberges indexing failed: {error}'
     },
     home: {
       kicker: 'Solid-Albert Bridge',
@@ -984,6 +1060,15 @@ export const messages = {
         chat: 'Start the RAG chat',
         needs: 'My needs',
         experience: 'Document an experience'
+      },
+      territory: {
+        kicker: 'The Auberges of the Other World',
+        title: 'What if your territory became an auberge?',
+        intro: 'An open network of places for meeting, sharing and experimenting. Every contribution stays on its Pod: no central platform, no ranking, no commission.',
+        havePlace: 'I have a place',
+        organisation: 'I represent an organisation',
+        participate: 'I want to take part',
+        cta: 'Open the auberges directory'
       }
     },
     carnet: {
@@ -1052,6 +1137,67 @@ export const messages = {
       by: 'by',
       availability: 'Availability',
       source: 'Source'
+    },
+    auberges: {
+      kicker: 'The territorial plan',
+      title: 'Auberges and relays of the Other World',
+      intro: 'Connecting places, collectives, skills and desires so that thousands of auberges can emerge. Everyone publishes to their own Pod; the directory only gathers consented contributions.',
+      manifestoTitle: 'A social function before a building',
+      manifestoText: 'An auberge can be a library, a third place, a farm, a community café, a garden, a workshop or a house. People come to meet, learn, pass on, experiment, care for one another and bring projects to life, with no obligation to buy anything.',
+      guardrail: 'Here, no auberge is rated, ranked or commissioned. Signatures prove who wrote a contribution, never its worth. The directory exists for meeting and mutual aid.',
+      loginNotice: 'Sign in to your Pod to propose a place, an organisation, a skill, an idea or your participation.',
+      login: 'Sign in',
+      entries: {
+        title: 'Three entry points',
+        intro: 'Choose the one that fits you: the form adapts to every contribution, even a simple idea.',
+        place: 'I have a place',
+        placeHint: 'A room, a garden, a café, a workshop, an unused space…',
+        organisation: 'I represent an organisation',
+        organisationHint: 'Association, collective, third place, local authority, company…',
+        participate: 'I want to take part',
+        participateHint: 'A skill, an idea, a desire, some time, a listening ear…'
+      },
+      form: {
+        title: 'The universal form',
+        intro: 'You should be able to answer in two minutes, then complete it later. No field is used to rate people.',
+        publicNotice: 'What you enter is published in public/auberges.md on your Pod. Do not include sensitive personal data, and only add a contact if you agree to make it public.',
+        kind: 'Type of contribution',
+        name: 'Name of the place, project or organisation',
+        namePlaceholder: 'Example: The Possibilities Stop',
+        territory: 'Territory / municipality',
+        territoryPlaceholder: 'Example: Rhône, Villeurbanne',
+        themes: 'Themes (comma-separated)',
+        themesPlaceholder: 'Example: digital, gardening, health, walking',
+        description: 'Describe what you offer',
+        descriptionPlaceholder: 'A place, an activity, a skill, an idea or a desire to share.',
+        availability: 'Availability (optional)',
+        availabilityPlaceholder: 'Example: Saturday afternoons',
+        contact: 'Public contact (optional)',
+        contactPlaceholder: 'Example: an address, a link or a public inbox',
+        consent: 'I agree that this information will be published in the public file on my Pod.',
+        submit: 'Publish the contribution',
+        saving: 'Publishing…',
+        success: 'Contribution published in your Pod directory.',
+        error: 'Unable to update the directory: {error}'
+      },
+      directory: {
+        title: 'The auberges and relays directory',
+        intro: 'Your contributions and those of the friends declared in your profile. Nothing is crawled outside this perimeter.',
+        empty: 'No contribution visible yet. Propose the first one!',
+        territory: 'Territory',
+        availability: 'Availability',
+        contact: 'Contact',
+        by: 'by',
+        source: 'View source',
+        own: 'your Pod'
+      },
+      kinds: {
+        lieu: 'Place',
+        organisation: 'Organisation',
+        competence: 'Skill',
+        idee: 'Idea / need',
+        participation: 'Participation'
+      }
     },
     pod: {
       title: 'Manage my Solid Pod',

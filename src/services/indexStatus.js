@@ -9,6 +9,7 @@ import {
 } from './albert'
 import {
   buildDocumentMetadata,
+  parseAubergeCollectionMarkdown,
   parseCarnetCollectionMarkdown,
   parseDocumentMarkdown,
   parseNeedCollectionMarkdown
@@ -23,6 +24,11 @@ import {
   SHARED_CARNET_FILENAME,
   SHARED_CARNET_ALBERT_FILENAME
 } from './carnet'
+import {
+  syncSharedAubergesToAlbert,
+  SHARED_AUBERGES_FILENAME,
+  SHARED_AUBERGES_ALBERT_FILENAME
+} from './auberges'
 import { recordReindexRun } from './reindexHistory'
 
 const INDEXABLE_RE = /\.(md|markdown|txt|html)$/i
@@ -107,6 +113,13 @@ function expectedAlbertName (file) {
     file.url.endsWith(`/public/${SHARED_CARNET_FILENAME}`)
   ) {
     return SHARED_CARNET_ALBERT_FILENAME
+  }
+
+  if (
+    file.name === SHARED_AUBERGES_FILENAME &&
+    file.url.endsWith(`/public/${SHARED_AUBERGES_FILENAME}`)
+  ) {
+    return SHARED_AUBERGES_ALBERT_FILENAME
   }
 
   return file.name
@@ -297,6 +310,7 @@ function compareFile (file, document, cachedHash, contentHash) {
  * @param {Array} params.albertDocuments
  * @param {boolean} [params.needsEmpty]
  * @param {boolean} [params.carnetEmpty]
+ * @param {boolean} [params.aubergesEmpty]
  * @param {object} [params.hashes] Empreintes connues, par nom Albert attendu.
  * @param {object} [params.contentHashes] Empreintes recalculées, par nom Albert attendu.
  * @returns {object}
@@ -307,6 +321,7 @@ export function computeIndexStatus ({
   albertDocuments = [],
   needsEmpty = false,
   carnetEmpty = false,
+  aubergesEmpty = false,
   hashes = {},
   contentHashes = {}
 }) {
@@ -345,6 +360,18 @@ export function computeIndexStatus ({
         ...compared,
         status: 'empty',
         reason: 'no-carnet-entries'
+      }
+    }
+
+    if (
+      !document &&
+      aubergesEmpty &&
+      file.name === SHARED_AUBERGES_FILENAME
+    ) {
+      return {
+        ...compared,
+        status: 'empty',
+        reason: 'no-auberge-entries'
       }
     }
 
@@ -410,6 +437,20 @@ export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
     }
   }
 
+  let aubergesEmpty = false
+  const aubergesFile = files.find(
+    (file) => file.name === SHARED_AUBERGES_FILENAME &&
+      file.url.endsWith(`/public/${SHARED_AUBERGES_FILENAME}`)
+  )
+  if (aubergesFile) {
+    try {
+      const content = await readFileInPod(aubergesFile.url)
+      aubergesEmpty = parseAubergeCollectionMarkdown(content).length === 0
+    } catch {
+      aubergesEmpty = false
+    }
+  }
+
   let albertDocuments = []
   try {
     albertDocuments = await getIndexedDocuments()
@@ -435,6 +476,7 @@ export async function getPublicIndexStatus ({ deepCheck = true } = {}) {
     albertDocuments,
     needsEmpty,
     carnetEmpty,
+    aubergesEmpty,
     hashes,
     contentHashes
   })
@@ -456,6 +498,13 @@ async function doReindexPublicFile (file) {
   if (file.url.endsWith(`/public/${SHARED_CARNET_FILENAME}`)) {
     const entries = parseCarnetCollectionMarkdown(content)
     const result = await syncSharedCarnetToAlbert(entries, file.url, content)
+    rememberIndexHash(file, content)
+    return result
+  }
+
+  if (file.url.endsWith(`/public/${SHARED_AUBERGES_FILENAME}`)) {
+    const entries = parseAubergeCollectionMarkdown(content)
+    const result = await syncSharedAubergesToAlbert(entries, file.url, content)
     rememberIndexHash(file, content)
     return result
   }

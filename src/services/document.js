@@ -325,6 +325,127 @@ export function parseCarnetCollectionMarkdown (markdown) {
 }
 
 /**
+ * Construit le document Markdown des Auberges et relais.
+ *
+ * Ce fichier est un annuaire public minimal : il ne contient ni score, ni
+ * classement, ni compteur de contribution. Chaque entrée décrit un lieu, une
+ * organisation, une compétence, une idée ou une envie de participer.
+ *
+ * @param {object} params
+ * @param {string} params.uri URI publique de l'annuaire.
+ * @param {Array} params.entries Contributions publiées.
+ * @param {string} [params.date] Date ISO de mise à jour.
+ * @returns {string}
+ */
+export function buildAubergeCollectionMarkdown ({
+  uri,
+  entries = [],
+  date = new Date().toISOString()
+}) {
+  const frontmatter = {
+    '@context': DOCUMENT_CONTEXT,
+    type: 'AubergeCollection',
+    uri,
+    name: 'Auberges et relais',
+    date,
+    count: entries.length
+  }
+
+  const yamlText = yaml.dump(frontmatter, {
+    lineWidth: -1,
+    noRefs: true,
+    sortKeys: false
+  })
+
+  const body = entries
+    .map((entry, index) => {
+      const author = entry.author || ''
+      const authorName = entry.authorName || getWebIdDisplayName(author)
+      const authorProfile = getWebIdProfileUrl(author)
+      const themes = Array.isArray(entry.themes)
+        ? entry.themes.join(', ')
+        : String(entry.themes || '')
+      const name = entry.name || entry.title || ''
+
+      return [
+        `## Auberge ${index + 1}`,
+        entry.id ? `ID : ${entry.id}` : '',
+        `Type : ${entry.kind || 'lieu'}`,
+        name ? `Titre : ${name}` : '',
+        entry.territory ? `Territoire : ${entry.territory}` : '',
+        themes ? `Thématiques : ${themes}` : '',
+        `Auteur : ${authorName}`,
+        authorProfile ? `Profil : ${authorProfile}` : '',
+        author ? `WebID : ${author}` : '',
+        `Date : ${entry.date || ''}`,
+        entry.availability ? `Disponibilité : ${entry.availability}` : '',
+        entry.contact ? `Contact : ${entry.contact}` : '',
+        entry.url ? `Lien : ${entry.url}` : '',
+        `Description : ${entry.description || entry.text || name}`
+      ].filter(Boolean).join('\n')
+    })
+    .join('\n\n')
+
+  return `---\n${yamlText}---\n\n${body}\n`
+}
+
+/**
+ * Relit les contributions depuis le document Markdown des Auberges.
+ * @param {string} markdown
+ * @returns {Array<object>}
+ */
+export function parseAubergeCollectionMarkdown (markdown) {
+  const { frontmatter, body } = parseDocumentMarkdown(markdown)
+  if (frontmatter.type !== 'AubergeCollection') return []
+
+  return body
+    .split(/^## Auberge \d+\s*$/m)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      const fields = {}
+      let currentKey = null
+
+      for (const line of block.split(/\r?\n/)) {
+        const match = line.match(/^([A-Za-zÀ-ÿ]+)\s*:\s?(.*)$/)
+        if (match) {
+          currentKey = match[1].toLowerCase()
+          fields[currentKey] = match[2]
+        } else if (currentKey) {
+          fields[currentKey] = `${fields[currentKey]}\n${line}`.trim()
+        }
+      }
+
+      const rawId = (fields.id || '').trim()
+      const name = (fields.titre || '').trim()
+      const themes = (fields['thématiques'] || fields.thematiques || '')
+        .split(',')
+        .map((theme) => theme.trim())
+        .filter(Boolean)
+
+      return {
+        id: /^\d+$/.test(rawId) ? Number(rawId) : rawId,
+        kind: (fields.type || 'lieu').trim(),
+        name,
+        title: name,
+        territory: (fields.territoire || '').trim(),
+        themes,
+        description: (fields.description || '').trim(),
+        text: (fields.description || '').trim(),
+        availability:
+          (fields['disponibilité'] || fields.disponibilite || '').trim(),
+        contact: (fields.contact || '').trim(),
+        author: (fields.webid || fields.profil || '').trim(),
+        authorName: (fields.auteur || '').trim(),
+        date: (fields.date || '').trim(),
+        url: (fields.lien || '').trim(),
+        shared: true
+      }
+    })
+    .filter((entry) => entry.name || entry.description)
+}
+
+/**
  * Sépare le frontmatter YAML-LD du corps Markdown.
  * @param {string} markdown Document Markdown complet.
  * @returns {{ frontmatter: object, body: string }}

@@ -33,7 +33,8 @@ résultats.
 | Documents | `src/services/document.js`, `fork.js` | `js-yaml` | Presque pur ; dépend de `utils/webid.js` |
 | Albert client | `src/services/albert.js` | `vue-i18n` | `fetch`, `localStorage`, `import.meta.env` |
 | Besoins | `src/services/needs.js` | services `solid`, `document`, `albert` | Un seul fichier Markdown public |
-| Index | `src/services/indexStatus.js` | services `solid`, `albert`, `document`, `needs`, `reindexHistory` | Cache hash et historique dans `localStorage` |
+| Carnet / Auberges | `src/services/carnet.js`, `auberges.js` | services `solid`, `document`, `albert`, `matching` | Collections Markdown publiques, vues agrégées sans classement |
+| Index | `src/services/indexStatus.js` | services `solid`, `albert`, `document`, `needs`, `carnet`, `auberges`, `reindexHistory` | Cache hash et historique dans `localStorage` |
 | Historique d'index | `src/services/reindexHistory.js` | `localStorage` | Décision pure si réglages/historique sont injectés |
 | Profil / amis | `src/services/profile.js`, `profileEdit.js`, `friends.js`, `profileMock.js` | `@inrupt/solid-client`, `vue-i18n` | RDF, `foaf:knows`, `schema:skills` |
 | Matching | `src/services/matching.js` | aucune | 100 % pur : à copier tel quel |
@@ -411,6 +412,57 @@ Règles à conserver :
   service externe) : le service lui-même reste sans Vue, sans i18n et sans
   dépendance aux autres services.
 
+### 3.12 Réutiliser le carnet et les Auberges et relais
+
+```js
+import {
+  loadSharedCarnetFromPod,
+  saveSharedCarnetToPod,
+  syncSharedCarnetToAlbert,
+  buildCarnetView
+} from './services/carnet'
+import {
+  loadSharedAubergesFromPod,
+  saveSharedAubergesToPod,
+  syncSharedAubergesToAlbert,
+  buildAubergeDirectory
+} from './services/auberges'
+
+const { entries } = await loadSharedAubergesFromPod()
+const saved = await saveSharedAubergesToPod([
+  {
+    id: 'auberge-1',
+    kind: 'lieu',
+    name: 'La Halte des possibles',
+    territory: 'Villeurbanne',
+    themes: ['numérique', 'jardinage'],
+    description: 'Une salle ouverte pour des ateliers.',
+    author: webId
+  }
+])
+await syncSharedAubergesToAlbert(entries, saved.url, saved.markdown)
+
+const directory = buildAubergeDirectory({
+  ownEntries: entries,
+  friendAuberges: friendDiscovery.auberges
+})
+```
+
+Règles à conserver :
+
+- un seul fichier `public/auberges.md` (type `AubergeCollection`) et un seul
+  `public/carnet.md` (type `CarnetCollection`) ;
+- `auberges.md` → `shared-auberges.md` et `carnet.md` → `shared-carnet.md`
+  dans Albert, avec le même Markdown que le Pod ;
+- les cinq types d’auberge sont `lieu`, `organisation`, `competence`, `idee`,
+  `participation` ; aucun champ de score, de rang ou de rémunération ;
+- `buildAubergeDirectory()` ne lit que les entrées fournies (Pod courant et
+  `public/auberges.md` des amis) : ne pas ajouter de crawl global ;
+- une indexation Albert en échec après une écriture Pod réussie est non fatale :
+  le fichier Markdown reste la source de vérité ;
+- ne pas exposer `matchScore` ou un classement comme valeur d’une personne ou
+  d’un lieu.
+
 ## 4. Points d’extension
 
 | Besoin | Où intervenir |
@@ -449,8 +501,10 @@ Règles à conserver :
 - [ ] Ne jamais publier la clé privée de signature ; garder les clés isolées par
       WebID et refuser un envoi dont la clé publiée ne correspond pas à la
       clé locale.
-- [ ] Conserver les formats Markdown (document, besoin, message) ou fournir un
-      parseur compatible.
+- [ ] Conserver les formats Markdown (document, besoin, carnet, auberges,
+      message) ou fournir un parseur compatible.
+- [ ] Ne pas transformer l’annuaire des Auberges en plateforme centrale : le
+      Pod courant et les amis `foaf:knows` restent le périmètre de lecture.
 - [ ] Adapter les sélecteurs de tests si l’UI change (`entry-row`, `entry-item`,
       `file-row` notamment).
 - [ ] Relancer `npm run lint`, `npm test`, `npm run test:proxy` et `npm run build`.
@@ -474,6 +528,9 @@ Règles à conserver :
   cohérence.
 - Ne pas perdre le `fileName` Albert lors d’un renommage : prévoir une
   dépublication puis une réindexation explicite.
+- Ne pas remplacer les fichiers Pod du carnet ou des Auberges par une base
+  centralisée (Supabase ou autre), ni ajouter de points/karma/score de
+  contribution à l’annuaire territorial.
 
 ## 7. Miniature de démarrage
 

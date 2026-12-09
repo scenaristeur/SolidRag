@@ -34,6 +34,40 @@
       </div>
     </section>
 
+    <!-- Première brique du plan territorial : les Auberges de l'Autre Monde.
+         Trois portes d'entrée, un formulaire universel, un annuaire Pod-first. -->
+    <section class="territory-hero" data-testid="home-territory">
+      <p class="territory-kicker">{{ $t('home.territory.kicker') }}</p>
+      <h3>{{ $t('home.territory.title') }}</h3>
+      <p>{{ $t('home.territory.intro') }}</p>
+      <div class="territory-entries">
+        <router-link
+          :to="{ path: '/auberges', query: { entree: 'lieu' } }"
+          class="territory-entry"
+        >
+          <span aria-hidden="true">🏡</span>
+          <strong>{{ $t('home.territory.havePlace') }}</strong>
+        </router-link>
+        <router-link
+          :to="{ path: '/auberges', query: { entree: 'organisation' } }"
+          class="territory-entry"
+        >
+          <span aria-hidden="true">🤝</span>
+          <strong>{{ $t('home.territory.organisation') }}</strong>
+        </router-link>
+        <router-link
+          :to="{ path: '/auberges', query: { entree: 'participation' } }"
+          class="territory-entry"
+        >
+          <span aria-hidden="true">✨</span>
+          <strong>{{ $t('home.territory.participate') }}</strong>
+        </router-link>
+      </div>
+      <router-link to="/auberges" class="btn btn-outline territory-cta">
+        {{ $t('home.territory.cta') }}
+      </router-link>
+    </section>
+
     <div class="features">
       <div class="feature-card">
         <h3>{{ $t('home.features.publishTitle') }}</h3>
@@ -166,6 +200,64 @@ export default {
 .action-card-arrow {
   color: var(--primary);
   font-size: 1.2rem;
+}
+
+.territory-hero {
+  margin: 2rem 0;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 5px solid #2e7d32;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(46, 125, 50, 0.08);
+}
+
+.territory-kicker {
+  margin-bottom: 0.35rem;
+  color: #2e7d32;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.territory-hero h3 {
+  font-size: clamp(1.25rem, 2.6vw, 1.6rem);
+  margin-bottom: 0.5rem;
+}
+
+.territory-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.territory-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.territory-entry:hover,
+.territory-entry:focus-visible {
+  border-color: #2e7d32;
+  outline: none;
+}
+
+.territory-cta {
+  margin: 0;
+}
+
+[data-theme="dark"] .territory-entry {
+  background: #262626;
+  border-color: #3a3a3a;
 }
 
 .features {
