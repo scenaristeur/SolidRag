@@ -9,6 +9,22 @@
     <meta name="theme-color" content="#1976D2" />
     <meta name="description" content="Publier des documents sur Solid et les interroger avec Albert RAG" />
     <title>Solid-Albert Bridge</title>
+    <script>
+      // Retour depuis le 404.html de GitHub Pages : on rétablit l'URL
+      // demandée avant que le routeur ne soit créé par le bundle.
+      try {
+        var requested = sessionStorage.getItem('solid-albert-redirect')
+        if (requested) {
+          sessionStorage.removeItem('solid-albert-redirect')
+          var url = new URL(requested, window.location.href)
+          if (url.origin === window.location.origin) {
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+          }
+        }
+      } catch (error) {
+        // Navigation normale : rien à restaurer.
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

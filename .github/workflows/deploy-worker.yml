@@ -1,0 +1,22 @@
+name: Déployer le proxy Albert (Cloudflare Worker)
+
+# Déploiement manuel : le secret Albert est injecté par GitHub, jamais versionné.
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Déployer le Worker et sa clé Albert
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+          secrets: |
+            ALBERT_API_KEY
+        env:
+          ALBERT_API_KEY: ${{ secrets.ALBERT_API_KEY }}

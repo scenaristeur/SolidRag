@@ -32,6 +32,9 @@ jobs:
       - name: Tests d'intégration du proxy
         run: npm run test:proxy
 
+      - name: Tests du proxy Worker
+        run: npm run test:worker
+
       - name: Build de production
         run: npm run build
 

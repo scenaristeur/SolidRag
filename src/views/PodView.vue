@@ -1777,9 +1777,13 @@ export default {
       return '📄'
     },
 
-    /** URL de retour OIDC : la même app sur /redirect */
+    /** URL de retour OIDC : la même app sur /redirect (base comprise). */
     getRedirectUrl () {
-      const base = import.meta.env.VITE_APP_BASE_URL || window.location.origin
+      const appBase = import.meta.env.BASE_URL || '/'
+      const defaultBase = appBase === '/'
+        ? window.location.origin
+        : `${window.location.origin}${appBase.replace(/\/$/, '')}`
+      const base = (import.meta.env.VITE_APP_BASE_URL || defaultBase).replace(/\/$/, '')
       return `${base}/redirect`
     },
 

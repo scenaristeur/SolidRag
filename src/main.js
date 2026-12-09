@@ -10,7 +10,8 @@ import './assets/css/main.css'
 async function bootstrap () {
   // Restaure la session Solid avant le montage des vues.
   // Sur /redirect, RedirectView finalise elle-même le flux OIDC.
-  if (window.location.pathname !== '/redirect') {
+  const redirectPath = `${import.meta.env.BASE_URL}redirect`
+  if (window.location.pathname !== redirectPath) {
     await restorePreviousSession().catch((error) => {
       console.warn('Restauration de session impossible :', error)
     })

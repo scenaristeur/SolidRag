@@ -1,0 +1,28 @@
+# Proxy Albert sur Cloudflare Workers.
+# La clé Albert n'est PAS dans ce fichier : elle est stockée comme secret.
+#   wrangler secret put ALBERT_API_KEY
+#
+# Remplacez l'origine ci-dessous par l'origine GitHub Pages de votre dépôt
+# (pas de slash final) : https://<compte>.github.io pour une page racine,
+# https://<compte>.github.io/<repo> n'est PAS une origine : l'origine est
+# toujours https://<compte>.github.io.
+
+name = "solid-albert-bridge-proxy"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALBERT_API_URL = "https://albert.api.etalab.gouv.fr/v1/"
+ALBERT_MODEL = "openweight-medium"
+ALBERT_RERANK_MODEL = "openweight-rerank"
+ALBERT_FILTER_MODEL = "openweight-small"
+ALBERT_COLLECTION_NAME = "solid-albert-bridge"
+ALBERT_COLLECTION_DESCRIPTION = "Collection privée du projet Solid-Albert Bridge"
+ALLOWED_ORIGINS = "https://VOTRE-COMPTE.github.io"
+PROXY_AUTH_TOKEN = ""
+RATE_LIMIT_WINDOW_MS = "60000"
+RATE_LIMIT_MAX = "60"
+
+# Pour un développement local : ALLOWED_ORIGINS="http://localhost:3000"
+# puis `npx wrangler dev`. Les secrets locaux se mettent dans .dev.vars
+# (fichier à ne jamais versionner).

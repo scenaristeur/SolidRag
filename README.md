@@ -622,6 +622,15 @@ Le workflow GitHub Actions `.github/workflows/ci.yml` exécute :
 
 ## Déploiement en production
 
+Deux cibles sont documentées :
+
+- serveur statique + proxy Express : la section ci-dessous ;
+- **GitHub Pages + proxy Albert sur Cloudflare Worker** :
+  [`docs/DEPLOY_PAGES.md`](./docs/DEPLOY_PAGES.md). Dans ce mode, le front est
+  construit avec `VITE_BASE_PATH=/<repo>/` et `VITE_APP_BASE_URL` pointant vers
+  Pages, et la clé Albert reste un secret du Worker. Les workflows
+  `deploy-pages.yml` et `deploy-worker.yml` sont fournis.
+
 ### 1. Construire le front
 
 ```bash
